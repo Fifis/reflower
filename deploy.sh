@@ -1,19 +1,11 @@
 #!/usr/bin/env bash
-# Run ./deploy.sh with lftp and wasm-bindgen-cli 0.2.130 installed.
-# Enable SFTP for the OVH user and store its credentials in ~/.netrc (chmod 600).
+# Test, build, and upload the reflower (Устражёпер) to OVH. The procedure is shared by the three applications of the
+# triad and lives in tools/shared/deploy-common.sh; run `./deploy.sh --build-only` to build dist/ without uploading.
 set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
-# Build the browser module beside the static page.
-cd -- "$(dirname -- "$0")"
-cargo build --locked --release --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/reflower.wasm
+APP_LABEL="reflower (Устражёпер)"
+DEFAULT_OVH_DIR="kostyrkalu/tools/reflower"
+PUBLIC_URL="https://kostyrka.lu/tools/reflower/"
 
-# A bare hostname lets lftp read the existing login from ~/.netrc.
-cd web
-lftp --norc -c '
-  set cmd:fail-exit yes; set xfer:use-temp-file yes
-  set cmd:default-protocol sftp
-  open -p 22 ftp.cluster027.hosting.ovh.net
-  mput -d -O kostyrkalu/tools/reflower pkg/reflower_bg.wasm pkg/reflower.js static/test.txt static/test-paragon.txt app.js editor.js styles.css index.html
-'
-
+source tools/shared/deploy-common.sh

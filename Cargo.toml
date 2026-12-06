@@ -2,6 +2,7 @@
 name = "reflower"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -13,3 +14,14 @@ wasm-bindgen = "=0.2.130"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 md5 = "0.8"
 roxmltree = "0.21"
+
+# Release profile aligned with Schik and Ёпрст, except `opt-level`: it stays at Cargo's default (3) until "z", "s",
+# and 3 have been compared for module size and reflow time (decision D7 in ../reconciler/UNIFY.md).
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+# On wasm32-unknown-unknown a panic already aborts; this only makes native release builds behave the same way.
+panic = "abort"
+# Strip only debug information: `strip = true` would also remove the `target_features` section wasm-bindgen reads.
+strip = "debuginfo"

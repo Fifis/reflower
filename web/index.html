@@ -4,7 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reflower</title>
-  <link rel="stylesheet" href="./styles.css">
+  <!-- Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly and append its loader to the
+       page; bundle the shared theme and the application stylesheet with content hashes; copy the scripts, the Apache
+       settings, and the sample texts unchanged. `data-target-name` selects the library: the native evaluator binary
+       also compiles for wasm32. wasm-opt runs at -O3 for speed until decision D7 (opt-level) is taken. -->
+  <link data-trunk rel="rust" href="../Cargo.toml" data-target-name="reflower" data-wasm-opt="3">
+  <link data-trunk rel="css" href="shared/triad.css">
+  <link data-trunk rel="css" href="app.css">
+  <link data-trunk rel="copy-file" href="shared/.htaccess">
+  <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="app.js">
+  <link data-trunk rel="copy-file" href="editor.js">
+  <link data-trunk rel="copy-file" href="static/test.txt" data-target-path="static">
+  <link data-trunk rel="copy-file" href="static/test-paragon.txt" data-target-path="static">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -74,5 +86,12 @@ last light fade behind the headland.</textarea>
       <ol id="rules"></ol>
     </section>
   </main>
+  <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build. -->
+  <footer class="app-footer" lang="ru">
+    <span lang="en-GB">Un-hard-wrapper ‘Reflower’</span> (устранитель жёстких переносов «Устражёпер») ·
+    © 2013–2026 Андрей Викторович Костырка · Распространяется на условиях лицензии
+    <a href="https://interoperable-europe.ec.europa.eu/collection/eupl" rel="license">EUPL-1.2</a> ·
+    <span data-build-stamp>сборка для разработки</span>
+  </footer>
 </body>
 </html>

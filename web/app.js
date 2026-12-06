@@ -1,11 +1,11 @@
 import { connectEditor, renderOcrReview } from './editor.js';
+import { wasmReady } from './shared/wasm-ready.js';
 
 const status = document.getElementById('status');
 
 try {
-  // Load the compiler-generated module and let it instantiate its neighbouring .wasm file.
-  const { default: init, ReflowOptions, reflow_result, reflow_text, rule_metadata } = await import('./pkg/reflower.js');
-  await init();
+  // Trunk's loader, appended to the page at build time, instantiates the compiled module; wait for its exports.
+  const { ReflowOptions, reflow_result, reflow_text, rule_metadata } = await wasmReady();
 
   const settings = document.getElementById('settings');
   const maxEmptyLines = document.getElementById('max-empty-lines');

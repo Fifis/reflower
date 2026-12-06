@@ -1,16 +1,10 @@
+/* Reflower (Устражёпер): application layout and the cerulean accent. The colours, fonts, and form controls come from
+   shared/triad.css, which the page loads first; this file holds only what is particular to the reflower. */
+
 :root {
-  color-scheme: light;
-  background: #f7f8fa;
-  color: #242a33;
-  font: 16px/1.5 system-ui, sans-serif;
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
+  --accent: #007ba7;        /* cerulean: 3.9 : 1 against --bg, for borders and focus rings */
+  --accent-text: #4cb8e6;   /* 8.2 : 1, for links and emphasised text */
+  --on-accent: #ffffff;     /* 4.8 : 1 on --accent */
 }
 
 main {
@@ -27,7 +21,6 @@ header {
 
 #load-test-data {
   margin-inline-start: auto;
-  font: inherit;
 }
 
 .actions {
@@ -35,19 +28,11 @@ header {
 }
 
 #process {
-  border: 1px solid #385986;
-  border-radius: 0.25rem;
+  border: 1px solid var(--accent);
   padding: 0.35rem 1.5rem;
-  background: #385986;
-  color: #fff;
-  font: inherit;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
-  cursor: pointer;
-}
-
-#process:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 #max-empty-lines {
@@ -68,7 +53,7 @@ h1 {
 }
 
 #status {
-  color: #535e6e;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 
@@ -76,9 +61,6 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2%;
-  height: 50vh;
-  height: 50dvh;
-  min-height: 18rem;
 }
 
 .editor {
@@ -90,33 +72,25 @@ h1 {
   font-weight: 600;
 }
 
+/* Each text field is half the window high (--pane-height, shared by the triad); the labels sit above it. */
 textarea {
-  flex: 1;
-  min-height: 0;
+  height: var(--pane-height);
   width: 100%;
   resize: none;
-  border: 1px solid #929caa;
-  border-radius: 0.25rem;
   padding: 0.75rem;
-  background: #fff;
-  color: inherit;
-  font: 1rem/1.6 ui-monospace, "Liberation Mono", monospace;
+  font-size: 1rem;
+  font-weight: normal;
+  line-height: 1.6;
 }
 
+/* The read-only output sits on the page background, so that it reads as a result rather than a field to type in. */
 textarea[readonly] {
-  background: #f1f3f6;
-}
-
-textarea:focus-visible, .rule:focus-visible, #process:focus-visible {
-  outline: 2px solid #385986;
-  outline-offset: 2px;
+  background: var(--bg);
 }
 
 .settings {
   min-width: 0;
   margin: 1rem 0 0;
-  border: 1px solid #b9c1cd;
-  border-radius: 0.25rem;
   padding: 0.5rem 0.75rem 0.75rem;
 }
 
@@ -125,7 +99,7 @@ textarea:focus-visible, .rule:focus-visible, #process:focus-visible {
   flex-wrap: wrap;
   gap: 0.6rem 1.5rem;
   margin-top: 0.5rem;
-  color: #535e6e;
+  color: var(--muted);
 }
 
 .processing-settings fieldset {
@@ -189,10 +163,11 @@ legend, h2 {
   display: none;
   width: max-content;
   max-width: min(25rem, 75vw);
-  border-radius: 0.25rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
   padding: 0.5rem 0.65rem;
-  background: #242a33;
-  color: #fff;
+  background: var(--surface);
+  color: var(--fg);
   font-size: 0.875rem;
 }
 
@@ -201,4 +176,9 @@ legend, h2 {
 .rule:hover .rule-description,
 .rule:focus .rule-description {
   display: block;
+}
+
+/* The footer sits outside <main>, so it takes main's horizontal padding itself. */
+.app-footer {
+  margin-inline: clamp(0.75rem, 2vw, 2rem);
 }
