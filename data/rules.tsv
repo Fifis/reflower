@@ -86,3 +86,22 @@ S_PARENTHETICAL	sentences	TRUE	FALSE	standard		S_PARENTHETICAL	Keep a candidate 
 S_QUOTE_GROUP	sentences	FALSE	FALSE	group.quotes		S_QUOTE_GROUP	Keep the interior of a balanced quotation together when requested.
 S_PARAGRAPH_END	sentences	TRUE	TRUE	standard		S_PARAGRAPH_END	Close the paragraph and record its final source position.
 M_REVIEW_MARKERS	review	FALSE	FALSE	mark			Insert review labels after all decisions are complete.
+H_MULTILINE	hyphens	FALSE	FALSE	extended		H_MULTILINE	Recover a dictionary-supported word spanning at least three physical lines.
+J_MULTILINE	joins	FALSE	FALSE	extended aggressive	J_UNMARKED_WORD	J_MULTILINE	Join an unmarked fragment of a word confirmed across several physical lines.
+J_WRAP_NUMBER	joins	FALSE	FALSE	extended		J_WRAP_NUMBER	Resume a number at a physical break where its printed notation supports joining.
+J_WRAP_URL	joins	FALSE	FALSE	extended		J_WRAP_URL	Join a wrapped URL where a scheme or URL separator supports continuation.
+S_LIST_MARKER	sentences	FALSE	FALSE	extended		S_LIST_MARKER	Protect lettered and nested list labels and keep physical list entries apart.
+S_BIBLIOGRAPHY	sentences	FALSE	FALSE	extended		S_BIBLIOGRAPHY	Keep periods within recognisable bibliography entries and separate the entries.
+S_PROPER_NAME	sentences	FALSE	FALSE	extended		S_PROPER_NAME	Keep a place-name or institutional abbreviation with its supported name continuation.
+S_TECHNICAL	sentences	FALSE	FALSE	extended		S_TECHNICAL	Protect punctuation within recognised dates, measurements, numbers, and equations.
+P_HEADING	paragraphs	FALSE	FALSE	extended		P_HEADING	Recover a standalone title-like heading even without a blank line or change of indent.
+P_PROTECTED_BLOCK	paragraphs	FALSE	FALSE	extended		P_PROTECTED_BLOCK	Separate protected source lines from prose processing.
+S_MISSING_TERMINAL	sentences	FALSE	FALSE	extended		S_MISSING_TERMINAL	Infer a sentence break at a physical wrap between two likely clauses without adding punctuation.
+O_CONFUSION	ocr	FALSE	FALSE	extended		O_CONFUSION	Flag a likely OCR glyph confusion when a plausible alternative is recognised.
+O_PAGE_HEAD	ocr	FALSE	FALSE	extended		O_PAGE_HEAD	Omit a repeated heading at the start of form-feed-separated pages, leaving an audit entry.
+O_COLUMN_LAYOUT	ocr	FALSE	FALSE	extended	P_PROTECTED_BLOCK	O_COLUMN_LAYOUT	Preserve consecutive lines with a consistent gutter between two possible OCR columns.
+S_OCR_STOP	sentences	FALSE	FALSE	extended		S_OCR_STOP	Keep a possible spurious full stop within a phrase and flag the choice.
+F_LITERAL_BLOCK	format	FALSE	FALSE	extended	P_PROTECTED_BLOCK	F_LITERAL_BLOCK	Preserve Markdown fences and tables, YAML front matter, and display maths line for line.
+S_FORMAT_MATH	sentences	FALSE	FALSE	extended		S_FORMAT_MATH	Keep punctuation inside delimited inline mathematics.
+S_TEX_SPACE	sentences	FALSE	FALSE	extended		S_TEX_SPACE	Treat a TeX control space after a full stop as evidence that the stop is internal.
+S_TEX_STOP	sentences	FALSE	FALSE	extended		S_TEX_STOP	Treat the TeX end-of-sentence marker as explicit boundary evidence.

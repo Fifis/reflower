@@ -8,7 +8,7 @@
   <h1>Reflower editor tests</h1>
   <pre id="result">Running…</pre>
   <script type="module">
-    import { connectEditor, readAlto } from '../editor.js';
+    import { connectEditor, readAlto, renderOcrReview } from '../editor.js';
 
     const result = document.getElementById('result');
     try {
@@ -104,6 +104,19 @@
           alto.words.join() !== 'sunflower') {
         throw new Error('ALTO parsing lost a word or its original line number.');
       }
+
+      // Display only OCR review entries, and insert evidence as text even if it contains markup characters.
+      const review = document.createElement('details');
+      review.append(document.createElement('ul'));
+      renderOcrReview(review, [
+        { kind: 'sentence', rule: 'S_DEFAULT', line: 2, column: 3, evidence: 'Ordinary split' },
+        { kind: 'ocr', rule: 'O_CONFUSION', line: 4, column: 7, evidence: 'rnodern may be <modern>' },
+      ]);
+      if (review.hidden || review.querySelector('ul').textContent !== 'Line 4, column 7 · rnodern may be <modern>') {
+        throw new Error('OCR review did not show the source-addressed hint.');
+      }
+      renderOcrReview(review, []);
+      if (!review.hidden || review.querySelector('ul').hasChildNodes()) throw new Error('OCR review was not cleared.');
 
       result.textContent = 'Passed the editor tests.';
     } catch (error) {

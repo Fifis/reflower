@@ -23,6 +23,7 @@ impl ReflowOptions {
     pub fn set_flag(&mut self, name: &str, value: bool) -> Result<(), JsValue> {
         let target = match name {
             "aggressive" => &mut self.options.aggressive,
+            "extended" => &mut self.options.extended,
             "mark" => &mut self.options.mark,
             "ambiguous_only" => &mut self.options.ambiguous_only,
             "repair_unmarked" => &mut self.options.repair_unmarked,
@@ -39,6 +40,10 @@ impl ReflowOptions {
     pub fn set_language(&mut self, language: &str) -> Result<(), JsValue> {
         self.options.language = parse_language(language)?;
         Ok(())
+    }
+
+    pub fn set_max_empty_lines(&mut self, limit: u32) {
+        self.options.max_empty_lines = limit as usize;
     }
 
     pub fn set_paragraphs(&mut self, mode: &str) -> Result<(), JsValue> {

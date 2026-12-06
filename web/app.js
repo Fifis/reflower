@@ -1,13 +1,15 @@
-import { connectEditor } from './editor.js';
+import { connectEditor, renderOcrReview } from './editor.js';
 
 const status = document.getElementById('status');
 
 try {
   // Load the compiler-generated module and let it instantiate its neighbouring .wasm file.
-  const { default: init, ReflowOptions, reflow_text, rule_metadata } = await import('./pkg/reflower.js');
+  const { default: init, ReflowOptions, reflow_result, reflow_text, rule_metadata } = await import('./pkg/reflower.js');
   await init();
 
   const settings = document.getElementById('settings');
+  const maxEmptyLines = document.getElementById('max-empty-lines');
+  const review = document.getElementById('ocr-review');
   const configuration = new ReflowOptions();
   const flags = new Map(Array.from(settings.querySelectorAll('input[type="checkbox"]'), input => [input.name, input]));
   const reflow = text => {
@@ -17,7 +19,17 @@ try {
       configuration.set_flag(name, input.checked && !input.disabled);
     }
     configuration.set_language(settings.querySelector('input[name="language"]:checked').value);
-    return reflow_text(text, configuration);
+    const limit = maxEmptyLines.valueAsNumber;
+    configuration.set_max_empty_lines(Number.isInteger(limit) ? Math.min(4294967295, Math.max(0, limit)) : 0);
+    if (!flags.get('extended').checked) {
+      renderOcrReview(review, []);
+      return reflow_text(text, configuration);
+    }
+    // Keep diagnostic flags out of the copyable text. Ordinary, definite audit rows are unnecessary here.
+    configuration.set_flag('ambiguous_only', true);
+    const result = JSON.parse(reflow_result(text, configuration, false));
+    renderOcrReview(review, result.audit);
+    return result.text.join('\n');
   };
 
   connectEditor({

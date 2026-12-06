@@ -1,0 +1,43 @@
+# Small, hand-labelled demonstration corpus. These scores are not a population estimate.
+# Coordinates are original 1-based physical line and Unicode character column.
+# Rule-generated output was not used to assign any label.
+case	separate sentences and paragraphs	Roses wait. Tulips bloom.\n\nLilies rise. Daisies follow.
+sentence	1:11
+paragraph	3:1
+sentence	3:12
+
+case	discretionary hyphen	She studied botani-\ncal names. Each root mattered.
+hyphen	1:19	drop
+sentence	2:10
+
+case	printed compound hyphen	The author used a long‑\nstanding example.
+hyphen	1:23	retain
+
+case	spaced hyphen punctuation	The lily requested -\na softer spotlight.
+hyphen	1:20	space
+
+case	short list	roots\nleaves\nstems
+layout	1:5
+layout	2:6
+
+case	unspaced physical join	These seeds germ\ninated quickly.
+join	1:16
+
+case	decimal and abbreviation	A note on 3.14 and U.K. soil.
+
+case	dotted abbreviation that closes a sentence	I live in the U.S. Government policy changed.
+sentence	1:18
+
+case	split thousands group	The load weighed 3,\n456.7 kg.
+join	1:19
+
+case	unpunctuated sentence ending	We watered the beds\nShe counted the bulbs.
+sentence	1:19
+
+case	OCR substitution inside a word	The rnodern conservatory opened.
+ocr	1:5
+
+case	repeated page heads	GARDEN NOTES 3\nRoses opened.\n\f\nGARDEN NOTES 4\nLilies opened.
+page-head	1:1
+page-head	4:1
+paragraph	5:1

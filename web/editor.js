@@ -1,3 +1,15 @@
+export function renderOcrReview(panel, audit) {
+  const entries = document.createDocumentFragment();
+  for (const row of audit) {
+    if (row.kind !== 'ocr' && !['O_PAGE_HEAD', 'O_COLUMN_LAYOUT', 'S_OCR_STOP'].includes(row.rule)) continue;
+    const item = document.createElement('li');
+    item.textContent = `Line ${row.line}, column ${row.column} · ${row.evidence}`;
+    entries.append(item);
+  }
+  panel.hidden = !entries.hasChildNodes();
+  panel.querySelector('ul').replaceChildren(entries);
+}
+
 export function connectEditor(
   { input, output, aggressive, loadButton, rules, status, settings = aggressive },
   { reflow, rule_metadata, fetchData = fetch },

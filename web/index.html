@@ -46,6 +46,10 @@ last light fade behind the headland.</textarea>
         </fieldset>
         <fieldset>
           <legend>More processing options</legend>
+          <label><input type="checkbox" name="extended" checked> Extended reflow and OCR checks</label>
+          <label>Empty lines allowed inside a broken word
+            <input id="max-empty-lines" type="number" min="0" max="4294967295" step="1" value="0">
+          </label>
           <label><input type="checkbox" name="mark"> Mark ambiguous decisions</label>
           <label><input type="checkbox" name="flowed"> Treat input as format=flowed</label>
           <label><input type="checkbox" name="delsp" disabled> Delete trailing space in flowed lines</label>
@@ -54,6 +58,11 @@ last light fade behind the headland.</textarea>
         </fieldset>
       </div>
     </fieldset>
+
+    <details id="ocr-review" hidden>
+      <summary>OCR review</summary>
+      <ul></ul>
+    </details>
 
     <section class="rules" aria-labelledby="rule-heading" hidden>
       <h2 id="rule-heading">Rule catalogue</h2>

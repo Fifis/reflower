@@ -93,6 +93,8 @@ impl Petals {
             let preset = match rule.policy {
                 "standard" => true,
                 "aggressive" => options.aggressive,
+                "extended" => options.extended,
+                "extended aggressive" => options.extended && options.aggressive,
                 "blank or both paragraphs" => options.paragraphs != ParagraphMode::Indent,
                 "indent or both paragraphs" => options.paragraphs != ParagraphMode::Blank,
                 "indent paragraphs" => options.paragraphs == ParagraphMode::Indent,

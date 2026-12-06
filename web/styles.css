@@ -30,6 +30,14 @@ header {
   font: inherit;
 }
 
+#max-empty-lines {
+  width: 7em;
+}
+
+#ocr-review {
+  margin-top: 1rem;
+}
+
 h1, h2, #status {
   margin: 0;
 }

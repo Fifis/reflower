@@ -106,7 +106,7 @@ impl<'a> Text<'a> {
         self.classes.get(at).copied().unwrap_or_default()
     }
 
-    fn char_offset(&self, byte: usize) -> usize {
+    pub(super) fn char_offset(&self, byte: usize) -> usize {
         self.offsets.binary_search(&byte).expect("regex match ends at a character boundary")
     }
 }

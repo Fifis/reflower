@@ -6,6 +6,53 @@ The programme runs locally on your machine; the data are never uploaded or trans
 Paste text in the left pane and the right pane updates as you type. British and American spelling evidence runs locally
 The Rust library also returns test audit results in which the coordinates of each applied rule are marked by row and column number, as well as the rule label.
 
+## Rust and WebAssembly controls
+
+- Rust's `reflow_result(input, &options, details)` returns either a compact or detailed result. Both have `audit()` for
+  source IDs and `warnings()` for ambiguity notices. In JavaScript, `reflow_result(input, configuration, details)`
+  returns JSON with the `audit` and `warnings` fields in either mode.
+- `Options::fmt_margins` and `configuration.set_fmt_margins(...)` select `uniform`, `crown`, or `tagged` paragraph
+  recovery. The default is `legacy`. [GNU `fmt` paragraph conventions](https://www.gnu.org/s/coreutils/manual/coreutils.pdf#page=34)
+- `Dictionary::analyse(word)` explains a spelling using its listed entry, affixed stem, or productive compound parts.
+  JavaScript exposes the bundled recognisers via `analyse_spelling(word, language)`.
+- `Dictionary::add_hunspell_files(dic, aff)` reads a local UTF-8 pair using the recogniser’s supported Hunspell
+  rules. In Rust, `add_hunspell` takes the contents directly. In JavaScript, use
+  `configuration.set_hunspell_dictionary(dicText, affText, extraWords)`.
+
+## Extended reflow and OCR checks
+
+The browser enables the extended rules through **Extended reflow and OCR checks**. Rust callers can set
+`Options::extended` or select individual rules with `include` and `exclude`. The **Empty lines allowed inside a
+broken word** field sets the maximum for each gap between confirmed fragments. Its initial value is zero.
+
+The extended cascade repairs multi-line words, numbers, and URLs when the spelling or notation supports the
+join. It recognises lettered or nested lists, bibliography entries, selected name continuations, and punctuation
+inside measures, dates, and equations. It can recover title-like headings and infer an unpunctuated sentence
+boundary between two clause-like lines.
+
+The **OCR review** panel gives source coordinates for possible glyph confusions and false stops. It also shows
+omitted running heads and protected column layouts. Repeated heads require form-feed page starts, and aligned
+column rows retain their original reading order for review. The output preserves suspected glyphs and full stops.
+YAML front matter, fenced code, tables, and display maths retain their literal layout. Inline maths and TeX
+spacing commands supply evidence to the sentence pass.
+
+## Evaluate reflow
+
+The native evaluator reports boundary precision, recall, and F1 by stage, the confusion matrix for the three
+hyphen choices, the proportion of errors flagged for review, and audit burden. It runs Reflower, a naïve join,
+and rule ablations on the same hand-labelled cases. Supply a TSV to use your own gold standard. Coordinates are
+one-based physical line and Unicode character column. [Gold file and examples](data/evaluation.tsv)
+
+```sh
+cargo run --release --bin reflower-evaluate
+cargo run --release --bin reflower-evaluate -- --icu --punkt
+cargo run --release --bin reflower-evaluate -- data/evaluation.tsv --exclude S_PROPER_NAME,S_TECHNICAL
+```
+
+The evaluator uses extended rules by default. Choose `--reference` for the R-compatible preset or
+`--max-empty-lines 1` to allow a single empty line between successive fragments of a broken word.
+The optional sentence baselines run on the naively joined paragraphs. Use `--python` to select an interpreter
+with PyICU for ICU and NLTK with the English `punkt_tab` data for Punkt. [NLTK Punkt](https://www.nltk.org/api/nltk.tokenize.punkt.html)
 
 
 # Устранитель жёстких переносов «Устражёпер»

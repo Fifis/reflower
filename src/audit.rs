@@ -45,6 +45,9 @@ fn choices(kind: &str) -> &'static [&'static str] {
         "hyphen" => &["drop", "retain", "space"],
         "join" => &["retain", "space"],
         "structure" => &["reflow"],
+        "literal" => &["keep"],
+        "ocr" => &["keep"],
+        "noise" => &["omit", "keep"],
         _ => &[],
     }
 }
@@ -97,7 +100,7 @@ impl Audit {
         let Some(&wanted) = self.by_id.get(&id) else { return Ok(decision.choice) };
         // A structural ending, an explicit blank line, and an orphan hyphen have only one permitted choice.
         let only = match decision.rule {
-            "P_BLANK" | "S_PARAGRAPH_END" => Some("split"),
+            "P_BLANK" | "P_PROTECTED_BLOCK" | "S_PARAGRAPH_END" => Some("split"),
             "H_ORPHAN" => Some("keep"),
             _ => None,
         };

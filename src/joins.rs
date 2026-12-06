@@ -1,3 +1,5 @@
+mod wraps;
+
 use crate::hyphens::{self, Hyphenation};
 use crate::lexicon::Lexicon;
 use crate::{Audit, Decision, Joined, Line, Options, Petals, Source, indent};
@@ -5,6 +7,7 @@ use regex::Regex;
 use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 use std::sync::LazyLock;
+pub(crate) use wraps::WrapPlan;
 
 const LIST_WORD_LIMIT: usize = 6;
 
@@ -40,10 +43,17 @@ pub(crate) struct JoinEvidence<'a> {
     alto: HashMap<usize, &'a str>,
     any_visible_petals: bool,
     missing_lexicon: Cell<bool>,
+    wraps: &'a WrapPlan,
 }
 
 impl<'a> JoinEvidence<'a> {
-    pub(crate) fn new(lines: &'a [Line], groups: &'a [Vec<usize>], options: &'a Options, petals: &Petals) -> Self {
+    pub(crate) fn new(
+        lines: &'a [Line],
+        groups: &'a [Vec<usize>],
+        options: &'a Options,
+        petals: &Petals,
+        wraps: &'a WrapPlan,
+    ) -> Self {
         // ALTO uses physical line numbers, and the first row for a line takes precedence.
         let mut alto = HashMap::new();
         if petals.has("H_ALTO") && !(options.flowed && petals.has("J_FLOWED")) {
@@ -63,6 +73,7 @@ impl<'a> JoinEvidence<'a> {
             missing_lexicon: Cell::new(false),
             pattern_source: options.hyphenation.as_deref(),
             patterns: OnceCell::new(),
+            wraps,
         }
     }
 
@@ -91,7 +102,11 @@ pub(crate) fn spelling_counts(lines: &[Line], groups: &[Vec<usize>]) -> HashMap<
     let mut successors = Vec::new();
     for pair in groups.iter().flat_map(|group| group.windows(2)) {
         let [left, right] = [pair[0], pair[1]];
-        if let Some((_, start)) = hyphens::trailing_fragment(&lines[left].text)
+        if lines[left].literal.is_none()
+            && lines[right].literal.is_none()
+            && !lines[left].removed
+            && !lines[right].removed
+            && let Some((_, start)) = hyphens::trailing_fragment(&lines[left].text)
             && hyphens::leading_fragment(&lines[right].text).is_some()
         {
             spans[left].end = start;
@@ -108,6 +123,9 @@ pub(crate) fn spelling_counts(lines: &[Line], groups: &[Vec<usize>]) -> HashMap<
     // Match the same fragments as the wrap pass, and treat typographic hyphens as ASCII in the count.
     let mut counts = HashMap::new();
     for (line, span) in lines.iter().zip(spans) {
+        if line.literal.is_some() || line.removed {
+            continue;
+        }
         for word in hyphens::words(&line.text[span]) {
             *counts.entry(hyphens::spelling_key(word)).or_insert(0) += 1;
         }
@@ -126,8 +144,13 @@ pub(crate) fn join(
 ) -> Result<Joined, String> {
     let lines = evidence.lines;
     let first = &lines[ids[0]];
-    let mut joined =
-        Joined { text: first.text.clone(), map: first.map.clone(), layout_ends: Vec::new(), review: Vec::new() };
+    let mut joined = Joined {
+        text: first.text.clone(),
+        map: first.map.clone(),
+        layout_ends: Vec::new(),
+        review: Vec::new(),
+        protected_punctuation: Vec::new(),
+    };
     let flowed = options.flowed && petals.has("J_FLOWED");
     let list_lines = !flowed
         && petals.has("J_LIST_LINES")
@@ -151,8 +174,8 @@ pub(crate) fn join(
         let glyph = left.text.chars().next_back();
         let visible = glyph.is_some_and(|ch| hyphens::is_wrap_hyphen(ch) || hyphens::is_dash(ch));
 
-        // Flowed text trusts the sender's soft breaks. Otherwise, try ALTO first, then visible
-        // hyphens, punctuation, and unmarked words, examining the current reconstructed left side.
+        // Flowed text trusts the sender's soft breaks. Otherwise, try ALTO first, then repairs with
+        // evidence for a complete word or structured token, then the ordinary pairwise rules.
         let supplied = evidence.alto.get(&(pair[0] + 1));
         let decision = if flowed {
             options.delsp.then(|| {
@@ -160,6 +183,12 @@ pub(crate) fn join(
             })
         } else if let Some(alto) = supplied.and_then(|word| hyphens::alto(&joined.text, &right.text, word)) {
             Some(alto)
+        } else if let Some(word) = evidence.wraps.decision(pair[0], pair[1]) {
+            Some(word)
+        } else if pair[1] == pair[0] + 1
+            && let Some(token) = wraps::structured(&joined.text, left, right, petals)
+        {
+            Some(token)
         } else if visible && evidence.any_visible_petals {
             hyphens::visible(&joined.text, &right.text, petals, lexicon, evidence)
         } else if !visible

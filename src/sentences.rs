@@ -1,3 +1,4 @@
+mod expanded;
 mod learn;
 mod sentence_abbreviations;
 mod sentence_tokens;
@@ -11,6 +12,7 @@ pub use sentence_abbreviations::Abbreviations;
 
 use crate::case::lowercase_spelling;
 use crate::{Audit, Boundaries, Decision, Joined, Line, Options, Petals, Source};
+use expanded::Expanded;
 use sentence_tokens::{Run, Text, ends_with_terminal, horizontal, opener, terminal};
 
 const STARTERS: &[&str] = &[
@@ -78,6 +80,7 @@ struct Orthography {
 pub(crate) struct SentenceEvidence {
     pub(crate) double_space: bool,
     orthography: Option<Orthography>,
+    references: HashSet<usize>,
 }
 
 pub(crate) fn evidence(lines: &[Line], groups: &[Vec<usize>], petals: &Petals) -> SentenceEvidence {
@@ -89,7 +92,7 @@ pub(crate) fn evidence(lines: &[Line], groups: &[Vec<usize>], petals: &Petals) -
     let mut runs = 0;
     let mut after_punctuation = 0;
     let visible = |ch: char| !matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c');
-    for line in lines {
+    for line in lines.iter().filter(|line| line.literal.is_none() && !line.removed) {
         for gap in WIDE_GAP.find_iter(&line.raw) {
             let left = &line.raw[..gap.start()];
             let right = &line.raw[gap.end()..];
@@ -123,7 +126,8 @@ pub(crate) fn evidence(lines: &[Line], groups: &[Vec<usize>], petals: &Petals) -
         let mut observed = Orthography::default();
         for group in groups {
             let mut begin = true;
-            for token in group.iter().flat_map(|&i| lines[i].text.split(horizontal)).filter(|s| !s.is_empty()) {
+            let prose = group.iter().map(|&i| &lines[i]).filter(|line| line.literal.is_none() && !line.removed);
+            for token in prose.flat_map(|line| line.text.split(horizontal)).filter(|s| !s.is_empty()) {
                 if let Some(word) = BEGIN_WORD.captures(token).and_then(|caps| caps.get(1)) {
                     let word = word.as_str();
                     let class = sentence_tokens::classify(word.chars().next().unwrap());
@@ -139,7 +143,26 @@ pub(crate) fn evidence(lines: &[Line], groups: &[Vec<usize>], petals: &Petals) -
         observed
     });
 
-    SentenceEvidence { double_space: after_punctuation >= 2 && 5 * after_punctuation >= 4 * runs, orthography }
+    // A reference heading can occupy a separate paragraph. Carry its scope across blank lines until
+    // an unrelated heading, and mark only plausible entry lines within that scope.
+    let mut references = HashSet::new();
+    if petals.has("S_BIBLIOGRAPHY") {
+        let mut in_references = false;
+        for (i, line) in lines.iter().enumerate().filter(|(_, line)| line.literal.is_none() && !line.removed) {
+            if expanded::reference_heading(&line.text) {
+                in_references = true;
+            } else if in_references && expanded::reference_entry(&line.text) {
+                references.insert(i + 1);
+            } else if line.heading {
+                in_references = false;
+            }
+        }
+    }
+    SentenceEvidence {
+        double_space: after_punctuation >= 2 && 5 * after_punctuation >= 4 * runs,
+        orthography,
+        references,
+    }
 }
 
 struct Context<'a> {
@@ -162,6 +185,7 @@ struct Context<'a> {
     new_physical: bool,
     double_space: bool,
     list_label: bool,
+    equation_end: bool,
 }
 
 static NUMERIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{N}+(?:\.\p{N}+)*$").unwrap());
@@ -172,6 +196,7 @@ fn context<'a>(
     c: Run,
     observed: &SentenceEvidence,
     petals: &Petals,
+    expanded: &Expanded,
 ) -> Context<'a> {
     let size = text.chars.len();
     let gap = text.chars[c.end..].iter().take_while(|&&ch| horizontal(ch)).count();
@@ -233,6 +258,7 @@ fn context<'a>(
         new_physical,
         double_space,
         list_label,
+        equation_end: expanded.ends_equation(c.pos),
     }
 }
 
@@ -334,6 +360,11 @@ fn choose(c: &Context<'_>, run: Run, abbreviations: &Abbreviations, petals: &Pet
         && (following_class.lower || following_class.number || following.is_some_and(|ch| ":/@_-".contains(ch)))
     {
         Choice::new("S_EMBEDDED_DOT", false, following_class.lower)
+    } else if petals.has("S_PROPER_NAME") && single && expanded::proper_name(c) {
+        Choice::keep("S_PROPER_NAME")
+    } else if c.equation_end && single && c.gap > 0 && c.upper && !c.closer {
+        // A one-letter operand at the end of a complete equation is unlikely to be a person's initial.
+        Choice::new("S_TECHNICAL", true, true)
 
     // Reliable source spacing is considered before dialogue, ellipses, abbreviations, and list labels.
     // In a conflict it still splits, with an ambiguity warning when an abbreviation or poor follower is present.
@@ -400,6 +431,17 @@ fn choose(c: &Context<'_>, run: Run, abbreviations: &Abbreviations, petals: &Pet
 
 fn truth(value: bool) -> &'static str {
     if value { "TRUE" } else { "FALSE" }
+}
+
+fn control_decision(rule: &'static str) -> Option<(Decision, bool)> {
+    let (choice, alternative, ambiguous, evidence) = match rule {
+        "S_FORMAT_MATH" => ("keep", "split", false, "Punctuation inside inline mathematics"),
+        "S_TEX_SPACE" => ("keep", "split", false, "TeX marks the following gap as ordinary interword space"),
+        "S_TEX_STOP" => ("split", "keep", false, "TeX explicitly marks the full stop as sentence-ending"),
+        "S_OCR_STOP" => ("keep", "split", true, "Isolated full stop resembles an OCR artefact"),
+        _ => return None,
+    };
+    Some((Decision::new("sentence", rule, choice, alternative, ambiguous, evidence), ambiguous))
 }
 
 fn decision(c: &Context<'_>, run: Run, abbreviations: &Abbreviations, petals: &Petals) -> Option<(Decision, bool)> {
@@ -486,13 +528,37 @@ pub(crate) fn segment(
     // joined, and a user override of that decision is resolved by the audit before rendering.
     let mut terminal = None;
     if petals.has_discretionary_sentences() {
+        let expanded = Expanded::new(&text, &joined.map, petals, &observed.references);
+        for start in &expanded.starts {
+            // Separate marked items at the original first character, keeping the preceding spacer out of the break.
+            let end = text.chars[..start.at].iter().rposition(|&ch| !horizontal(ch)).map_or(0, |at| at + 1);
+            let context = text.slice(start.at, (start.at + 70).min(size)).to_owned();
+            let split = Decision::new("sentence", start.rule, "split", "keep", false, start.evidence);
+            if audit.record(paragraph, source(start.at)?, split, context)? == "split" {
+                ends.push(end);
+            }
+        }
         for run in sentence_tokens::candidates(&text, petals) {
             if run.end == size {
                 terminal = Some(run.pos);
                 continue;
             }
-            let candidate = context(&text, &joined.map, run, observed, petals);
-            if let Some((decision, needs_review)) = decision(&candidate, run, &options.abbreviations, petals) {
+            // Explicit format and OCR hints outrank the contextual inference. Existing token protection
+            // still takes priority over the new heuristic scopes for dates, equations, and bibliography.
+            let explicit = joined
+                .protected_punctuation
+                .binary_search_by_key(&run.pos, |&(at, _)| at)
+                .ok()
+                .and_then(|i| control_decision(joined.protected_punctuation[i].1));
+            let protected = (run.protected_rule.is_none())
+                .then(|| expanded.protection(run.pos))
+                .flatten()
+                .map(|(rule, evidence)| (Decision::new("sentence", rule, "keep", "split", false, evidence), false));
+            let resolved = explicit.or(protected).or_else(|| {
+                let candidate = context(&text, &joined.map, run, observed, petals, &expanded);
+                decision(&candidate, run, &options.abbreviations, petals)
+            });
+            if let Some((decision, needs_review)) = resolved {
                 if needs_review {
                     review.push(run.end);
                 }

@@ -4,6 +4,8 @@ mod audit;
 mod case;
 #[cfg(not(target_arch = "wasm32"))]
 mod corpora;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod evaluation;
 mod hardwrap;
 mod hyphens;
 mod joins;
@@ -11,6 +13,7 @@ mod lexicon;
 mod paragraphs;
 mod petals;
 mod profile;
+mod roadmap;
 mod sentences;
 mod wire;
 
@@ -76,6 +79,10 @@ pub struct Options {
     pub abbreviations: Abbreviations,
     pub language: Language,
     pub aggressive: bool,
+    /// Enable the extended reflow rules in addition to the R-reference presets.
+    pub extended: bool,
+    /// Maximum consecutive empty physical lines a confirmed broken word may bridge.
+    pub max_empty_lines: usize,
     pub mark: bool,
     pub marker: String,
     pub ambiguous_only: bool,
@@ -107,6 +114,8 @@ impl Default for Options {
             abbreviations: Abbreviations::default(),
             language: Language::Uk,
             aggressive: true,
+            extended: false,
+            max_empty_lines: 0,
             mark: false,
             marker: "!CHECK!".into(),
             ambiguous_only: false,
@@ -173,6 +182,9 @@ pub(crate) struct Line {
     pub depth: usize,
     pub soft: bool,
     pub signature: bool,
+    pub literal: Option<usize>,
+    pub removed: bool,
+    pub heading: bool,
 }
 
 /// A normalised paragraph and its source character map. Ends are exclusive Unicode character offsets.
@@ -181,6 +193,7 @@ pub(crate) struct Joined {
     pub map: Vec<Option<Source>>,
     pub layout_ends: Vec<usize>,
     pub review: Vec<usize>,
+    pub protected_punctuation: Vec<(usize, &'static str)>,
 }
 
 pub(crate) struct Boundaries {
@@ -295,11 +308,14 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
     let mut audit = Audit::new(&options.overrides)?;
 
     // The source map, paragraph groups, and document-wide evidence are fixed before word repairs begin.
-    let (original, lines) = paragraphs::prepare(input, options);
-    let grouping = paragraphs::group(&lines, options, &petals, &mut audit)?;
-    let evidence = sentences::evidence(&lines, &grouping.groups, &petals);
-    let joins = joins::JoinEvidence::new(&lines, &grouping.groups, options, &petals);
+    let (original, mut lines) = paragraphs::prepare(input, options);
     let lexicon = lexicon::CachedLexicon::new(lexicon);
+    let notices = roadmap::prepare(&original, &mut lines, options, &petals, &lexicon, &mut audit)?;
+    let wraps = joins::WrapPlan::new(&lines, options, &petals, &lexicon);
+    let grouping = paragraphs::group(&lines, options, &petals, &mut audit, Some(&wraps))?;
+    roadmap::record(notices, &grouping.groups, &mut audit)?;
+    let evidence = sentences::evidence(&lines, &grouping.groups, &petals);
+    let joins = joins::JoinEvidence::new(&lines, &grouping.groups, options, &petals, &wraps);
     let review_lines: HashSet<_> = grouping.review_lines.into_iter().collect();
     let mut output = Vec::new();
     let mut reconstructed = Vec::new();
@@ -307,8 +323,30 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
 
     // Join and segment each paragraph. Render markers only after all decisions have been recorded.
     for (index, group) in grouping.groups.iter().enumerate() {
-        let joined = joins::join(group, options, &petals, &lexicon, &joins, &mut audit, index + 1)?;
-        let boundaries = sentences::segment(&joined, options, &petals, &evidence, &mut audit, index + 1)?;
+        // Literal spans keep original indentation and interior blank lines. At a boundary with
+        // such a span, reproduce only the source gap rather than starting an extra blank paragraph.
+        let literal = lines[group[0]].literal.is_some();
+        if index > 0 {
+            let previous = *grouping.groups[index - 1].last().expect("nonempty previous paragraph");
+            if literal || lines[previous].literal.is_some() {
+                output.extend(
+                    (previous + 1..group[0]).filter(|&line| !lines[line].removed).map(|line| original[line].clone()),
+                );
+            } else {
+                output.push(String::new());
+            }
+        }
+        if literal {
+            output.extend(group.iter().map(|&line| original[line].clone()));
+            reconstructed.push(group.iter().map(|&line| original[line].as_str()).collect::<Vec<_>>().join("\n"));
+            continue;
+        }
+        let mut joined = joins::join(group, options, &petals, &lexicon, &joins, &mut audit, index + 1)?;
+        joined.protected_punctuation = roadmap::punctuation_controls(&joined, &petals);
+        let mut boundaries = sentences::segment(&joined, options, &petals, &evidence, &mut audit, index + 1)?;
+        if petals.has("S_MISSING_TERMINAL") && !options.flowed {
+            roadmap::missing_terminals(&joined, &lines, &mut boundaries, &mut audit, index + 1)?;
+        }
         let mut positions = Vec::new();
         if petals.has("M_REVIEW_MARKERS") {
             positions.extend(joined.review.iter().chain(&boundaries.review).copied());
@@ -340,9 +378,6 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
                     line.insert_str(0, &prefix);
                 }
             }
-        }
-        if index > 0 {
-            output.push(String::new());
         }
         output.extend(rendered);
         reconstructed.push(joined.text);

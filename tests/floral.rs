@@ -78,6 +78,29 @@ const PETALS_BY_SAMPLE: &[&str] = &[
     "S_QUOTE_GROUP",
 ];
 
+// Appended browser examples use independently written answers. Each runs with just its target petals
+// enabled so other extended heuristics cannot accidentally make the expected output pass.
+const EXTENDED_PETALS_BY_SAMPLE: &[&str] = &[
+    "H_MULTILINE",
+    "J_MULTILINE",
+    "J_WRAP_NUMBER",
+    "J_WRAP_URL",
+    "S_LIST_MARKER",
+    "S_BIBLIOGRAPHY",
+    "S_PROPER_NAME",
+    "S_TECHNICAL",
+    "P_HEADING",
+    "S_MISSING_TERMINAL",
+    "O_CONFUSION",
+    "O_PAGE_HEAD",
+    "O_COLUMN_LAYOUT",
+    "S_OCR_STOP",
+    "F_LITERAL_BLOCK P_PROTECTED_BLOCK",
+    "S_FORMAT_MATH",
+    "S_TEX_SPACE",
+    "S_TEX_STOP",
+];
+
 // Keep spelling results deterministic. A few lexical petals need an entry or a second dialect in addition
 // to the primary vocabulary, so those two sources are supplied only in their respective scenarios.
 struct SampleLexicon {
@@ -122,6 +145,7 @@ fn configuration(focus: &str) -> (Options, SampleLexicon) {
         "H_ORPHAN" => options.mark = true,
         "J_JOHNFLUX" => options.layout = Layout::Johnflux,
         "S_QUOTE_GROUP" => options.group_quotes = true,
+        "H_MULTILINE" => options.max_empty_lines = 1,
         _ => {}
     }
 
@@ -135,7 +159,9 @@ fn configuration(focus: &str) -> (Options, SampleLexicon) {
         "H_HYPHEN_VALID" => ("rose-bud rose bud", Some(false)),
         "H_JOIN_UNKNOWN_HYPHEN" => ("buttercup butter cup", None),
         "H_COMPOUND" => ("leek parade", Some(false)),
-        "J_UNMARKED_WORD" => ("chrysanthemum", Some(false)),
+        "J_UNMARKED_WORD" | "H_MULTILINE" => ("chrysanthemum", Some(false)),
+        "J_MULTILINE" => ("rhododendron", Some(false)),
+        "O_CONFUSION" => ("modern lilies", Some(false)),
         _ => ("", Some(false)),
     };
     let lexicon = SampleLexicon {
@@ -163,23 +189,28 @@ fn triggered(result: &ReflowResult, output: &str, petal: &str) -> bool {
 }
 
 #[test]
-fn floral_samples_match_the_r_paragon_and_exercise_every_petal() {
+fn floral_samples_match_their_paragon_and_exercise_every_petal() {
     // Six line feeds mean five empty lines. Remove just the final file terminator so format=flowed
     // trailing spaces and any single blank lines within a passage remain available to the test.
     let split_samples = |source: &'static str| source.strip_suffix('\n').unwrap().split("\n\n\n\n\n\n");
     let samples: Vec<_> = split_samples(include_str!("../web/static/test.txt")).collect();
     let paragon: Vec<_> = split_samples(include_str!("../web/static/test-paragon.txt")).collect();
-    assert_eq!(samples.len(), PETALS_BY_SAMPLE.len());
-    assert_eq!(paragon.len(), PETALS_BY_SAMPLE.len());
+    let expected_count = PETALS_BY_SAMPLE.len() + EXTENDED_PETALS_BY_SAMPLE.len();
+    assert_eq!(samples.len(), expected_count);
+    assert_eq!(paragon.len(), expected_count);
 
     // Compare the entire output as well as a positive trace of each target. Collect failures so a change
     // to precedence reveals all affected cases in one test run.
     let mut covered = BTreeSet::new();
     let mut mismatches = Vec::new();
-    for (index, ((input, expected), targets)) in samples.into_iter().zip(paragon).zip(PETALS_BY_SAMPLE).enumerate() {
+    let cases = PETALS_BY_SAMPLE.iter().chain(EXTENDED_PETALS_BY_SAMPLE);
+    for (index, ((input, expected), targets)) in samples.into_iter().zip(paragon).zip(cases).enumerate() {
         let mut petals = targets.split_whitespace();
         let focus = petals.next().unwrap();
-        let (options, dictionary) = configuration(focus);
+        let (mut options, dictionary) = configuration(focus);
+        if index >= PETALS_BY_SAMPLE.len() {
+            options.include.extend(targets.split_whitespace().map(str::to_owned));
+        }
         let result = reflow_with_lexicon(input, &options, &dictionary).unwrap();
         let output = result.output();
         if output != expected {

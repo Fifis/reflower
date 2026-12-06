@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::{Audit, Decision, FmtMargins, IndentCapital, Line, Options, Petals, Source};
+use crate::{Audit, Decision, FmtMargins, IndentCapital, Line, Options, Petals, Source, joins::WrapPlan};
 
 const INDENT_PETALS: [&str; 5] = ["P_INDENT", "P_INDENT_CASE", "P_PAGE_GAP", "P_INDENT_CHANGE", "P_HANGING"];
 const FLOWED_PETALS: [&str; 3] = ["P_SIGNATURE", "P_QUOTE_DEPTH", "P_FLOWED"];
@@ -106,7 +106,7 @@ pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>
                 text.push(ch);
                 map.push(Some(source));
             }
-            Line { raw, text, map, prefixed, depth, soft, signature }
+            Line { raw, text, map, prefixed, depth, soft, signature, literal: None, removed: false, heading: false }
         })
         .collect();
     (original, lines)
@@ -149,8 +149,10 @@ fn is_terminal(line: &str) -> bool {
 }
 
 fn is_split(rule: &str) -> bool {
-    matches!(rule, "P_BLANK" | "P_INDENT" | "P_INDENT_CHANGE" | "P_HANGING" | "P_PREFIX")
-        || FLOWED_PETALS.contains(&rule)
+    matches!(
+        rule,
+        "P_BLANK" | "P_INDENT" | "P_INDENT_CHANGE" | "P_HANGING" | "P_PREFIX" | "P_HEADING" | "P_PROTECTED_BLOCK"
+    ) || FLOWED_PETALS.contains(&rule)
 }
 
 fn head(text: &str, count: usize) -> &str {
@@ -165,13 +167,13 @@ fn truth(value: bool) -> &'static str {
     if value { "TRUE" } else { "FALSE" }
 }
 
-fn fmt_margin_boundaries(rules: &mut [&str], indents: &[usize], mode: FmtMargins) {
+fn fmt_margin_boundaries(rules: &mut [&str], indents: &[usize], mode: FmtMargins, locked: &[bool]) {
     let mut body = None;
     for (i, rule) in rules.iter_mut().enumerate() {
         let (previous, current) = (indents[i], indents[i + 1]);
         // The second line of a crown or tagged paragraph sets its body indent. A tagged first line
         // must differ from its continuation, so equal margins leave the first line on its own.
-        if rule.is_empty() {
+        if rule.is_empty() && !locked[i] {
             let split = match (mode, body) {
                 (FmtMargins::Uniform, _) => previous != current,
                 (_, Some(expected)) => expected != current,
@@ -190,8 +192,16 @@ fn fmt_margin_boundaries(rules: &mut [&str], indents: &[usize], mode: FmtMargins
     }
 }
 
-pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &mut Audit) -> Result<Grouping, String> {
-    let ids: Vec<_> = (0..lines.len()).filter(|&i| !lines[i].text.is_empty()).collect();
+pub(crate) fn group(
+    lines: &[Line],
+    options: &Options,
+    petals: &Petals,
+    audit: &mut Audit,
+    wraps: Option<&WrapPlan>,
+) -> Result<Grouping, String> {
+    let ids: Vec<_> = (0..lines.len())
+        .filter(|&i| !lines[i].removed && (!lines[i].text.is_empty() || lines[i].literal.is_some()))
+        .collect();
     let inspect = INDENT_PETALS.iter().any(|rule| petals.has(rule));
     // Flowed text already gives the sender's boundary instructions. Margin inference is for ordinary text.
     let use_fmt = !options.flowed && options.fmt_margins != FmtMargins::Legacy && petals.has("P_INDENT_CHANGE");
@@ -209,10 +219,22 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
     let quote_depth = options.flowed && petals.has("P_QUOTE_DEPTH");
     let flowed = options.flowed && petals.has("P_FLOWED");
     let mut rules = Vec::with_capacity(ids.len() - 1);
+    let mut locked = Vec::with_capacity(ids.len() - 1);
+    let mut blank_gaps = Vec::with_capacity(ids.len() - 1);
     for pair in ids.windows(2) {
         let (previous, following) = (pair[0], pair[1]);
         let (left, right) = (&lines[previous], &lines[following]);
-        let rule = if blank && following - previous > 1 {
+        let literal = left.literal.is_some() || right.literal.is_some();
+        let inside_block = literal && left.literal == right.literal;
+        let gap = lines[previous + 1..following].iter().any(|line| !line.removed && line.text.is_empty());
+        let bridged = wraps.is_some_and(|plan| plan.bridges_blank(previous, following));
+        locked.push(inside_block || wraps.is_some_and(|plan| plan.contains_boundary(previous, following)));
+        blank_gaps.push(gap);
+        let rule = if inside_block {
+            ""
+        } else if literal {
+            "P_PROTECTED_BLOCK"
+        } else if blank && gap && !bridged {
             "P_BLANK"
         } else if prefix && left.prefixed != right.prefixed {
             "P_PREFIX"
@@ -222,6 +244,8 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
             "P_QUOTE_DEPTH"
         } else if flowed && !left.soft {
             "P_FLOWED"
+        } else if left.heading || right.heading {
+            "P_HEADING"
         } else {
             ""
         };
@@ -249,7 +273,7 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
             };
 
             // Apply the original first-line indentation policies only where no earlier rule took precedence.
-            if !use_fmt && rules[i].is_empty() && indented[i + 1] {
+            if !use_fmt && rules[i].is_empty() && !locked[i] && indented[i + 1] {
                 if first_indent && (allowed || !case_gate) {
                     rules[i] = "P_INDENT";
                 } else if case_gate && !allowed {
@@ -265,7 +289,7 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
                 if matches!(*rule, "P_INDENT" | "P_INDENT_CASE") {
                     *rule = "";
                 }
-                if rule.is_empty() && !indented[i + 1] {
+                if rule.is_empty() && !locked[i] && !indented[i + 1] {
                     *rule = "P_HANGING";
                 }
             }
@@ -276,14 +300,14 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
         for (i, pair) in ids.windows(2).enumerate() {
             let gap = lines[pair[0] + 1..=pair[1]].iter().any(|line| line.raw.contains('\x0c'));
             page_gaps.push(gap);
-            if keep_page_gap && rules[i].is_empty() && (pair[1] - pair[0] > 1 || gap) {
+            if keep_page_gap && rules[i].is_empty() && !locked[i] && (blank_gaps[i] || gap) {
                 rules[i] = "P_PAGE_GAP";
             }
         }
 
         // Adopt the second line's indentation as the body margin. An established split resets the reference.
         if use_fmt {
-            fmt_margin_boundaries(&mut rules, &indents, options.fmt_margins);
+            fmt_margin_boundaries(&mut rules, &indents, options.fmt_margins, &locked);
         } else if petals.has("P_INDENT_CHANGE") {
             let mut body: Option<usize> = None;
             for (i, rule) in rules.iter_mut().enumerate() {
@@ -291,7 +315,7 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
                 if is_split(rule) {
                     body = None;
                 } else if let Some(expected) = body {
-                    if rule.is_empty() && current.abs_diff(expected) as f64 >= options.indent_min {
+                    if rule.is_empty() && !locked[i] && current.abs_diff(expected) as f64 >= options.indent_min {
                         *rule = "P_INDENT_CHANGE";
                         body = None;
                     }
@@ -308,8 +332,8 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
     for (i, &rule) in rules.iter().enumerate() {
         let (previous, following) = (ids[i], ids[i + 1]);
         let (left, right) = (&lines[previous], &lines[following]);
-        let source = right.map[0].expect("visible line starts at a source character");
         if !rule.is_empty() {
+            let source = right.map.first().and_then(|item| *item).unwrap_or(Source { line: following + 1, column: 1 });
             let (decision, context) = if rule == "P_BLANK" {
                 (
                     Decision::new(
@@ -322,6 +346,15 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
                     ),
                     head(&right.text, 70).to_owned(),
                 )
+            } else if rule == "P_PROTECTED_BLOCK" || rule == "P_HEADING" {
+                let heading = rule == "P_HEADING";
+                if heading {
+                    review_lines.push(previous + 1);
+                }
+                let reason =
+                    if heading { "A standalone title-like line" } else { "A boundary of protected source text" };
+                let choices = if heading { "keep" } else { "" };
+                (Decision::new("paragraph", rule, "split", choices, heading, reason), head(&right.text, 70).to_owned())
             } else if FLOWED_PETALS.contains(&rule) {
                 let signature = if left.signature || right.signature { "; signature separator" } else { "" };
                 let ending = if left.soft { "flowed" } else { "fixed" };
@@ -343,7 +376,7 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
                         options.indent_min,
                         truth(capitals[i]),
                         truth(terminals[i]),
-                        truth(following - previous > 1),
+                        truth(blank_gaps[i]),
                         truth(page_gaps[i]),
                         layout,
                     )
@@ -387,7 +420,7 @@ mod tests {
     fn decisions(text: &str, options: Options) -> (Grouping, Vec<AuditRow>) {
         let (_, lines) = prepare(text, &options);
         let mut audit = Audit::new(&options.overrides).unwrap();
-        let grouping = group(&lines, &options, &Petals::from_options(&options).unwrap(), &mut audit).unwrap();
+        let grouping = group(&lines, &options, &Petals::from_options(&options).unwrap(), &mut audit, None).unwrap();
         (grouping, audit.finish().unwrap())
     }
 
