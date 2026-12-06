@@ -1,6 +1,6 @@
 use crate::{
-    IndentCapital, Language, Layout, Options, ParagraphMode, ReflowResult, RuleInfo, WordList, reflow_with_lexicon,
-    reflow_with_options,
+    AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, Options, ParagraphMode, ReflowOutput,
+    ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WordList, reflow_with_lexicon, reflow_with_options,
 };
 use std::fmt::Write;
 use wasm_bindgen::prelude::*;
@@ -10,7 +10,7 @@ use wasm_bindgen::prelude::*;
 #[derive(Default)]
 pub struct ReflowOptions {
     options: Options,
-    dictionary: Option<WordList>,
+    dictionary: Option<Box<dyn Lexicon>>,
 }
 
 #[wasm_bindgen]
@@ -37,11 +37,7 @@ impl ReflowOptions {
     }
 
     pub fn set_language(&mut self, language: &str) -> Result<(), JsValue> {
-        self.options.language = match language {
-            "UK" | "GB" | "EN" => Language::Uk,
-            "USA" => Language::Usa,
-            _ => return Err(js_error("Language must be UK, GB, EN, or USA.")),
-        };
+        self.options.language = parse_language(language)?;
         Ok(())
     }
 
@@ -51,6 +47,17 @@ impl ReflowOptions {
             "indent" => ParagraphMode::Indent,
             "both" => ParagraphMode::Both,
             _ => return Err(js_error("Paragraph mode must be blank, indent, or both.")),
+        };
+        Ok(())
+    }
+
+    pub fn set_fmt_margins(&mut self, mode: &str) -> Result<(), JsValue> {
+        self.options.fmt_margins = match mode {
+            "legacy" => FmtMargins::Legacy,
+            "uniform" => FmtMargins::Uniform,
+            "crown" => FmtMargins::Crown,
+            "tagged" => FmtMargins::Tagged,
+            _ => return Err(js_error("Margin mode must be legacy, uniform, crown, or tagged.")),
         };
         Ok(())
     }
@@ -118,7 +125,19 @@ impl ReflowOptions {
     }
 
     pub fn set_wordlist(&mut self, words: Vec<String>, ignore_case: bool, unknown_words: bool) {
-        self.dictionary = Some(WordList::new(words, ignore_case, (!unknown_words).then_some(false)));
+        self.dictionary = Some(Box::new(WordList::new(words, ignore_case, (!unknown_words).then_some(false))));
+    }
+
+    pub fn set_hunspell_dictionary(
+        &mut self,
+        dictionary: &str,
+        affixes: &str,
+        extra: Vec<String>,
+    ) -> Result<(), JsValue> {
+        let mut lexicon = Dictionary::combined(&[], extra);
+        lexicon.add_hunspell(dictionary, affixes).map_err(js_error)?;
+        self.dictionary = Some(Box::new(lexicon));
+        Ok(())
     }
 
     pub fn use_bundled_dictionary(&mut self) {
@@ -142,10 +161,18 @@ fn js_error(error: impl AsRef<str>) -> JsValue {
     JsValue::from_str(error.as_ref())
 }
 
+fn parse_language(language: &str) -> Result<Language, JsValue> {
+    match language {
+        "UK" | "GB" | "EN" => Ok(Language::Uk),
+        "USA" => Ok(Language::Usa),
+        _ => Err(js_error("Language must be UK, GB, EN, or USA.")),
+    }
+}
+
 impl ReflowOptions {
     fn run(&self, input: &str) -> Result<ReflowResult, String> {
         if let Some(dictionary) = &self.dictionary {
-            reflow_with_lexicon(input, &self.options, dictionary)
+            reflow_with_lexicon(input, &self.options, dictionary.as_ref())
         } else {
             reflow_with_options(input, &self.options)
         }
@@ -162,6 +189,20 @@ pub fn reflow_text(input: &str, configuration: &ReflowOptions) -> Result<String,
 #[wasm_bindgen]
 pub fn reflow_detailed(input: &str, configuration: &ReflowOptions) -> Result<String, JsValue> {
     configuration.run(input).map(|value| detailed_json(&value)).map_err(js_error)
+}
+
+/// Return JSON containing the text, audit, and warnings, with optional diagnostic details.
+#[wasm_bindgen(js_name = reflow_result)]
+pub fn reflow_result_json(input: &str, configuration: &ReflowOptions, details: bool) -> Result<String, JsValue> {
+    let result = configuration.run(input).map_err(js_error)?;
+    Ok(result_json(&ReflowOutput::from_result(result, details)))
+}
+
+/// Explain how the selected bundled dictionary accepts a word, if it does.
+#[wasm_bindgen]
+pub fn analyse_spelling(word: &str, language: &str) -> Result<String, JsValue> {
+    let analysis = Dictionary::bundled(parse_language(language)?).analyse(word);
+    Ok(spelling_json(&analysis))
 }
 
 /// Suggest, without applying, abbreviation forms from the document's physical lines.
@@ -210,6 +251,47 @@ fn strings(out: &mut String, values: &[String]) {
     out.push(']');
 }
 
+fn spelling_json(analysis: &SpellingAnalysis) -> String {
+    let mut out = format!("{{\"accepted\":{},\"language\":", analysis.accepted);
+    match analysis.language {
+        Some(Language::Uk) => out.push_str("\"en_GB\""),
+        Some(Language::Usa) => out.push_str("\"en_US\""),
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"evidence\":");
+    // Keep word and stem strings in the shared JSON encoder, with explicit nulls for missing evidence or flags.
+    match &analysis.evidence {
+        None => out.push_str("null"),
+        Some(SpellingEvidence::Extra) => out.push_str("{\"kind\":\"extra\"}"),
+        Some(SpellingEvidence::Number) => out.push_str("{\"kind\":\"number\"}"),
+        Some(SpellingEvidence::Entry { stem }) => {
+            out.push_str("{\"kind\":\"entry\",\"stem\":");
+            string(&mut out, stem);
+            out.push('}');
+        }
+        Some(SpellingEvidence::Affixed { stem, prefix, suffix }) => {
+            out.push_str("{\"kind\":\"affixed\",\"stem\":");
+            string(&mut out, stem);
+            for (name, flag) in [("prefix", prefix), ("suffix", suffix)] {
+                write!(out, ",\"{name}\":").unwrap();
+                if let Some(flag) = flag {
+                    string(&mut out, flag.encode_utf8(&mut [0; 4]));
+                } else {
+                    out.push_str("null");
+                }
+            }
+            out.push('}');
+        }
+        Some(SpellingEvidence::Compound { parts }) => {
+            out.push_str("{\"kind\":\"compound\",\"parts\":");
+            strings(&mut out, parts);
+            out.push('}');
+        }
+    }
+    out.push('}');
+    out
+}
+
 fn counts(out: &mut String, values: &std::collections::BTreeMap<&str, usize>) {
     out.push('{');
     for (i, (kind, count)) in values.iter().enumerate() {
@@ -247,22 +329,14 @@ pub(crate) fn catalogue(rules: &[RuleInfo]) -> String {
     out
 }
 
-pub fn detailed_json(result: &ReflowResult) -> String {
-    let mut out = String::from("{\"text\":");
-    strings(&mut out, &result.text);
-    out.push_str(",\"paragraphs\":");
-    strings(&mut out, &result.paragraphs);
-    out.push_str(",\"input\":");
-    strings(&mut out, &result.input);
-    out.push_str(",\"warnings\":");
-    strings(&mut out, &result.warnings);
-    out.push_str(",\"audit\":[");
-    for (i, row) in result.audit.iter().enumerate() {
+fn audit_json(out: &mut String, audit: &[AuditRow]) {
+    out.push('[');
+    for (i, row) in audit.iter().enumerate() {
         if i != 0 {
             out.push(',');
         }
         out.push_str("{\"id\":");
-        string(&mut out, &row.id);
+        string(out, &row.id);
         write!(
             out,
             ",\"paragraph\":{},\"line\":{},\"column\":{},\"ambiguous\":{}",
@@ -278,16 +352,44 @@ pub fn detailed_json(result: &ReflowResult) -> String {
             ("context", row.context.as_str()),
         ] {
             write!(out, ",\"{key}\":").unwrap();
-            string(&mut out, value);
+            string(out, value);
         }
         out.push('}');
     }
+    out.push(']');
+}
+
+fn result_json(result: &ReflowOutput) -> String {
+    if let ReflowOutput::Detailed(result) = result {
+        return detailed_json(result);
+    }
+    let mut out = String::from("{\"text\":");
+    strings(&mut out, result.text());
+    out.push_str(",\"warnings\":");
+    strings(&mut out, result.warnings());
+    out.push_str(",\"audit\":");
+    audit_json(&mut out, result.audit());
+    out.push('}');
+    out
+}
+
+pub fn detailed_json(result: &ReflowResult) -> String {
+    let mut out = String::from("{\"text\":");
+    strings(&mut out, &result.text);
+    out.push_str(",\"paragraphs\":");
+    strings(&mut out, &result.paragraphs);
+    out.push_str(",\"input\":");
+    strings(&mut out, &result.input);
+    out.push_str(",\"warnings\":");
+    strings(&mut out, &result.warnings);
+    out.push_str(",\"audit\":");
+    audit_json(&mut out, &result.audit);
 
     // Numeric vectors use the same bracket and comma syntax as their Rust debug representation.
     let s = &result.summary;
     write!(
         out,
-        "],\"summary\":{{\"paragraphs\":{},\"sentences\":{},\"decisions\":{},\"ambiguous\":{},",
+        ",\"summary\":{{\"paragraphs\":{},\"sentences\":{},\"decisions\":{},\"ambiguous\":{},",
         s.paragraphs, s.sentences, s.decisions, s.ambiguous
     )
     .unwrap();
@@ -356,6 +458,53 @@ pub fn detailed_json(result: &ReflowResult) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_and_detailed_results_share_audit_ids_and_warnings() {
+        let mut configuration = ReflowOptions::new();
+        configuration.set_flag("warn", true).unwrap();
+        configuration.set_fmt_margins("uniform").unwrap();
+        let input = "The iris met Dr. Rose.\n  Another bed bloomed.";
+        let compact = reflow_result_json(input, &configuration, false).unwrap();
+        let detailed = reflow_result_json(input, &configuration, true).unwrap();
+        assert!(compact.contains("\"text\":[\"The iris met Dr. Rose.\",\"\",\"Another bed bloomed.\"]"));
+        assert!(compact.contains("\"id\":\"1:16:sentence\""));
+        assert!(compact.contains("ambiguous decisions"));
+        assert!(!compact.contains("\"summary\":"));
+        assert!(detailed.contains("\"summary\":"));
+        assert!(detailed.contains("\"input\":"));
+        let audit = compact.split_once("\"audit\":").unwrap().1.strip_suffix('}').unwrap();
+        assert_eq!(audit, detailed.split_once("\"audit\":").unwrap().1.split_once(",\"summary\":").unwrap().0);
+    }
+
+    #[test]
+    fn bundled_spelling_analysis_json_distinguishes_entries_affixes_and_compounds() {
+        let entry = analyse_spelling("co-operate", "GB").unwrap();
+        let affixed = analyse_spelling("co-operates", "GB").unwrap();
+        let compound = analyse_spelling("inter-national", "USA").unwrap();
+        assert!(entry.contains("\"kind\":\"entry\",\"stem\":\"co-operate\""));
+        assert!(affixed.contains("\"kind\":\"affixed\",\"stem\":\"co-operate\",\"prefix\":null,\"suffix\":"));
+        assert!(compound.contains("\"language\":\"en_US\",\"evidence\":{\"kind\":\"compound\""));
+        assert!(analyse_spelling("29th", "GB").unwrap().contains("\"kind\":\"number\""));
+        assert_eq!(
+            analyse_spelling("qzqxqzqx", "GB").unwrap(),
+            "{\"accepted\":false,\"language\":null,\"evidence\":null}"
+        );
+        let custom = Dictionary::combined(&[], ["thistle-powered"]).analyse("thistle-powered");
+        assert!(spelling_json(&custom).contains("\"kind\":\"extra\""));
+    }
+
+    #[test]
+    fn supplied_hunspell_pair_controls_reflow_through_the_binding() {
+        let mut configuration = ReflowOptions::new();
+        configuration.set_hunspell_dictionary("1\nflorivorax", "SET UTF-8", vec![]).unwrap();
+        let input = "A florivo-\nrax bowed.";
+        assert_eq!(reflow_text(input, &configuration).unwrap(), "A florivorax bowed.");
+        configuration.use_bundled_dictionary();
+        assert_eq!(reflow_text(input, &configuration).unwrap(), "A florivo-rax bowed.");
+    }
+
     #[test]
     fn json_string_escapes_control_characters_and_quotes() {
         let mut output = String::new();

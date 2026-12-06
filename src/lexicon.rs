@@ -3,7 +3,7 @@ use crate::case::lowercase_spelling;
 use regex::Regex;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 use std::sync::{Arc, LazyLock};
 
 /// A spelling source that distinguishes a rejection from an unknown spelling.
@@ -56,12 +56,32 @@ impl Lexicon for WordList {
     }
 }
 
+/// A witness for an accepted spelling under the supported Hunspell rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpellingEvidence {
+    Extra,
+    Entry { stem: String },
+    Affixed { stem: String, prefix: Option<char>, suffix: Option<char> },
+    Compound { parts: Vec<String> },
+    Number,
+}
+
+/// The verdict and its first witness, including the dialect if a bundled dictionary supplied it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellingAnalysis {
+    pub accepted: bool,
+    pub language: Option<Language>,
+    pub evidence: Option<SpellingEvidence>,
+}
+
 /// Select the bundled spellings, or combine several English vocabularies with additional terms.
 pub struct Dictionary {
     languages: Vec<Language>,
+    local: Vec<DictionaryData>,
     extras: HashSet<String>,
     other: Option<Language>,
     checked: Cell<bool>,
+    cache: Option<RefCell<HashMap<String, Option<bool>>>>,
 }
 
 impl Dictionary {
@@ -70,33 +90,86 @@ impl Dictionary {
             Language::Uk => Language::Usa,
             Language::Usa => Language::Uk,
         };
-        Self { languages: vec![language], extras: HashSet::new(), other: Some(other), checked: Cell::new(false) }
+        Self {
+            languages: vec![language],
+            local: Vec::new(),
+            extras: HashSet::new(),
+            other: Some(other),
+            checked: Cell::new(false),
+            cache: None,
+        }
     }
 
     pub fn combined(languages: &[Language], extra: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         Self {
             languages: languages.to_vec(),
+            local: Vec::new(),
             extras: extra.into_iter().map(|word| lowercase_spelling(word.as_ref())).collect(),
             other: None,
             checked: Cell::new(true),
+            cache: Some(RefCell::default()),
         }
+    }
+
+    /// Add a supplied UTF-8 Hunspell pair using the affix and compound rules supported by this recogniser.
+    pub fn add_hunspell(&mut self, dictionary: &str, affixes: &str) -> Result<(), String> {
+        let data = DictionaryData::read(dictionary, affixes)?;
+        // The added vocabulary invalidates cached verdicts and the automatic dialect comparison.
+        self.local.push(data);
+        self.other = None;
+        self.cache.get_or_insert_with(RefCell::default).get_mut().clear();
+        Ok(())
+    }
+
+    /// Add a locally installed UTF-8 Hunspell pair. The arguments are the `.dic` and `.aff` paths, respectively.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn add_hunspell_files(
+        &mut self,
+        dictionary: &std::path::Path,
+        affixes: &std::path::Path,
+    ) -> Result<(), String> {
+        let read =
+            |file: &std::path::Path| std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()));
+        self.add_hunspell(&read(dictionary)?, &read(affixes)?)
+    }
+
+    fn sources(&self) -> impl Iterator<Item = (Option<Language>, &DictionaryData)> {
+        self.languages
+            .iter()
+            .map(|&code| (Some(code), dictionary_data(code)))
+            .chain(self.local.iter().map(|d| (None, d)))
+    }
+
+    /// Explain the same spelling verdict as `lookup`, showing a dictionary stem or productive split.
+    pub fn analyse(&self, word: &str) -> SpellingAnalysis {
+        self.checked.set(true);
+        if self.has_extra(word) {
+            return SpellingAnalysis { accepted: true, language: None, evidence: Some(SpellingEvidence::Extra) };
+        }
+
+        // As in lookup, check dialects in their supplied order and use the first one that accepts the word.
+        for (language, dictionary) in self.sources() {
+            if let Some(evidence) = dictionary.analyse(word) {
+                return SpellingAnalysis { accepted: true, language, evidence: Some(evidence) };
+            }
+        }
+        SpellingAnalysis { accepted: false, language: None, evidence: None }
+    }
+
+    fn has_extra(&self, word: &str) -> bool {
+        !self.extras.is_empty() && self.extras.contains(lowercase(word).as_ref())
     }
 }
 
 impl Lexicon for Dictionary {
     fn lookup(&self, word: &str) -> Option<bool> {
         self.checked.set(true);
-        Some(
-            (!self.extras.is_empty() && self.extras.contains(lowercase(word).as_ref()))
-                || self.languages.iter().any(|&language| dictionary_data(language).accepts(word)),
-        )
+        let query = || Some(self.has_extra(word) || self.sources().any(|(_, dictionary)| dictionary.accepts(word)));
+        if let Some(cache) = &self.cache { cached(cache, word, query) } else { query() }
     }
 
     fn exact_hyphenated(&self, word: &str) -> Option<bool> {
-        Some(
-            (!self.extras.is_empty() && self.extras.contains(lowercase(word).as_ref()))
-                || self.languages.iter().any(|&language| dictionary_data(language).has_hyphenated_stem(word)),
-        )
+        Some(self.has_extra(word) || self.sources().any(|(_, dictionary)| dictionary.has_hyphenated_stem(word)))
     }
 
     fn alternate(&self, word: &str) -> Option<bool> {
@@ -167,10 +240,12 @@ impl Lexicon for CachedLexicon<'_> {
     }
 }
 
-static BRITISH: LazyLock<DictionaryData> =
-    LazyLock::new(|| DictionaryData::read(include_str!("../data/en_GB.dic"), include_str!("../data/en_GB.aff")));
-static AMERICAN: LazyLock<DictionaryData> =
-    LazyLock::new(|| DictionaryData::read(include_str!("../data/en_US.dic"), include_str!("../data/en_US.aff")));
+static BRITISH: LazyLock<DictionaryData> = LazyLock::new(|| {
+    DictionaryData::read(include_str!("../data/en_GB.dic"), include_str!("../data/en_GB.aff")).expect("bundled GB pair")
+});
+static AMERICAN: LazyLock<DictionaryData> = LazyLock::new(|| {
+    DictionaryData::read(include_str!("../data/en_US.dic"), include_str!("../data/en_US.aff")).expect("bundled US pair")
+});
 
 fn dictionary_data(language: Language) -> &'static DictionaryData {
     match language {
@@ -220,7 +295,7 @@ impl Affixes {
 struct DictionaryData {
     stems: HashMap<String, Vec<String>>,
     exact: HashSet<String>,
-    mixed_case: HashSet<String>,
+    mixed_case: HashMap<String, String>,
     prefixes: Affixes,
     suffixes: Affixes,
     conversions: Vec<(String, String)>,
@@ -228,12 +303,23 @@ struct DictionaryData {
     only_in_compound: Option<char>,
 }
 
+// Lookup carries dictionary-owned stems and flags without allocating an owned explanation for every query.
+enum SpellingMatch<'a> {
+    Stem { stem: &'a str, prefix: Option<char>, suffix: Option<char> },
+    Compound,
+    Number,
+}
+
 impl DictionaryData {
-    fn read(dictionary: &str, affixes: &str) -> Self {
+    fn read(dictionary: &str, affixes: &str) -> Result<Self, String> {
+        let mut lines = dictionary.trim_start_matches('\u{feff}').lines();
+        if lines.next().and_then(|line| line.trim().parse::<usize>().ok()).is_none() {
+            return Err("The Hunspell dictionary must start with an entry count.".into());
+        }
         let mut data = Self {
             stems: HashMap::new(),
             exact: HashSet::new(),
-            mixed_case: HashSet::new(),
+            mixed_case: HashMap::new(),
             prefixes: Affixes::default(),
             suffixes: Affixes::default(),
             conversions: Vec::new(),
@@ -243,7 +329,7 @@ impl DictionaryData {
 
         // Index stems and their flag sets. A slash escaped with a backslash is part of the word.
         // Leave the physical dictionary intact so its bundled attribution and source remain clear.
-        for line in dictionary.lines().skip(1) {
+        for line in lines.filter(|line| !line.is_empty()) {
             let line = line.split_once('\t').map_or(line, |(stem, _)| stem);
             let flags = line.match_indices('/').find(|(i, _)| !line[..*i].ends_with('\\')).map(|(i, _)| i);
             let (stem, flags) = flags.map_or((line, ""), |i| (&line[..i], &line[i + 1..]));
@@ -253,7 +339,7 @@ impl DictionaryData {
             }
             // Mixed-case names such as BioNTech can also be printed in capitals.
             if stem.chars().skip(1).any(char::is_uppercase) && stem.chars().any(char::is_lowercase) {
-                data.mixed_case.insert(stem.to_uppercase());
+                data.mixed_case.entry(stem.to_uppercase()).or_insert_with(|| stem.clone());
             }
             data.stems.entry(stem).or_default().push(flags.to_owned());
         }
@@ -263,10 +349,18 @@ impl DictionaryData {
         // suggestions or output typography, neither of which affects a wrap repair.
         let mut crossing = HashMap::new();
         let mut conditions = HashMap::new();
-        for line in affixes.lines() {
+        let mut declared_breaks = false;
+        for line in affixes.trim_start_matches('\u{feff}').lines() {
             let fields: Vec<_> = line.split_ascii_whitespace().collect();
             match *fields.as_slice() {
+                ["SET", encoding] if !encoding.eq_ignore_ascii_case("UTF-8") => {
+                    return Err(format!("Expected a UTF-8 Hunspell pair, found {encoding}."));
+                }
+                ["FLAG", encoding] if !encoding.eq_ignore_ascii_case("UTF-8") => {
+                    return Err(format!("Unsupported Hunspell flag encoding {encoding}; use single-character flags."));
+                }
                 ["ICONV", from, to, ..] => data.conversions.push((from.to_owned(), to.to_owned())),
+                ["BREAK", count] if count.bytes().all(|ch| ch.is_ascii_digit()) => declared_breaks = true,
                 ["BREAK", sep] if !sep.bytes().all(|ch| ch.is_ascii_digit()) => {
                     data.separators.extend(sep.chars());
                 }
@@ -278,25 +372,30 @@ impl DictionaryData {
                     let prefix = kind == "PFX";
                     let set = if prefix { &mut data.prefixes } else { &mut data.suffixes };
                     let anchor = if prefix { format!("^(?:{condition})") } else { format!("(?:{condition})$") };
+                    let condition = match conditions.entry(anchor) {
+                        Entry::Occupied(entry) => Arc::clone(entry.get()),
+                        Entry::Vacant(entry) => {
+                            let regex = Regex::new(entry.key()).map_err(|e| format!("Invalid affix condition: {e}"))?;
+                            Arc::clone(entry.insert(Arc::new(regex)))
+                        }
+                    };
                     let add = if add == "0" { "" } else { add };
                     set.longest = set.longest.max(add.len());
                     set.by_edge.entry(add.to_owned()).or_default().push(Affix {
                         flag: flag.chars().next().expect("dictionary flag"),
                         cross: crossing.get(&(kind, flag)).copied().unwrap_or(false),
                         strip: if strip == "0" { String::new() } else { strip.to_owned() },
-                        condition: Arc::clone(conditions.entry(anchor).or_insert_with_key(|expression| {
-                            Arc::new(Regex::new(expression).expect("bundled dictionary affix condition"))
-                        })),
+                        condition,
                     });
                 }
                 _ => {}
             }
         }
         // American English has no explicit BREAK directives and uses Hunspell's hyphen defaults.
-        if data.separators.is_empty() {
+        if !declared_breaks && data.separators.is_empty() {
             data.separators.push('-');
         }
-        data
+        Ok(data)
     }
 
     fn converted<'a>(&self, word: &'a str) -> Cow<'a, str> {
@@ -309,62 +408,105 @@ impl DictionaryData {
         converted
     }
 
-    fn has_stem(&self, stem: &str, flags: &[&Affix], hyphenated: bool) -> bool {
-        (!hyphenated || stem.contains('-'))
-            && self.stems.get(stem).is_some_and(|entries| {
-                entries.iter().any(|entry| {
-                    !self.only_in_compound.is_some_and(|flag| entry.contains(flag))
-                        && flags.iter().all(|affix| entry.contains(affix.flag) && affix.condition.is_match(stem))
-                })
+    fn match_stem(&self, word: &str, flags: &[&Affix], hyphenated: bool) -> Option<&str> {
+        if hyphenated && !word.contains('-') {
+            return None;
+        }
+        let (stem, entries) = self.stems.get_key_value(word)?;
+        entries
+            .iter()
+            .any(|entry| {
+                !self.only_in_compound.is_some_and(|flag| entry.contains(flag))
+                    && flags.iter().all(|affix| entry.contains(affix.flag) && affix.condition.is_match(stem))
             })
+            .then_some(stem)
     }
 
-    fn stem_or_affix(&self, word: &str, hyphenated: bool) -> bool {
-        // A single affix applies first. If its flag permits crossing, try removing an affix at
-        // the other end too, and check both conditions against the underlying stem.
-        self.has_stem(word, &[], hyphenated)
-            || self.suffixes.matches(word, false).any(|(stem, suffix)| self.has_stem(&stem, &[suffix], hyphenated))
-            || self.prefixes.matches(word, true).any(|(stem, prefix)| {
-                self.has_stem(&stem, &[prefix], hyphenated)
-                    || prefix.cross
-                        && self
-                            .suffixes
-                            .matches(&stem, false)
-                            .any(|(base, suffix)| suffix.cross && self.has_stem(&base, &[prefix, suffix], hyphenated))
-            })
+    fn stem_or_affix(&self, word: &str, hyphenated: bool) -> Option<SpellingMatch<'_>> {
+        // Try the whole entry, then suffixes. A witness keeps the dictionary's own spelling of the stem.
+        if let Some(stem) = self.match_stem(word, &[], hyphenated) {
+            return Some(SpellingMatch::Stem { stem, prefix: None, suffix: None });
+        }
+        for (base, suffix) in self.suffixes.matches(word, false) {
+            if let Some(stem) = self.match_stem(&base, &[suffix], hyphenated) {
+                return Some(SpellingMatch::Stem { stem, prefix: None, suffix: Some(suffix.flag) });
+            }
+        }
+
+        // If a prefix permits crossing, reverse an eligible suffix too and check both against the final stem.
+        for (base, prefix) in self.prefixes.matches(word, true) {
+            if let Some(stem) = self.match_stem(&base, &[prefix], hyphenated) {
+                return Some(SpellingMatch::Stem { stem, prefix: Some(prefix.flag), suffix: None });
+            }
+            if prefix.cross {
+                for (base, suffix) in self.suffixes.matches(&base, false).filter(|(_, suffix)| suffix.cross) {
+                    if let Some(stem) = self.match_stem(&base, &[prefix, suffix], hyphenated) {
+                        return Some(SpellingMatch::Stem {
+                            stem,
+                            prefix: Some(prefix.flag),
+                            suffix: Some(suffix.flag),
+                        });
+                    }
+                }
+            }
+        }
+        None
     }
 
     fn has_hyphenated_stem(&self, word: &str) -> bool {
         let input = self.converted(word);
         let lower = lowercase(&input);
         self.exact.contains(lower.as_ref())
-            || self.stem_or_affix(&input, true)
-            || input != lower && self.stem_or_affix(&lower, true)
+            || self.stem_or_affix(&input, true).is_some()
+            || input != lower && self.stem_or_affix(&lower, true).is_some()
     }
 
-    fn accepts_whole(&self, word: &str) -> bool {
+    fn match_whole(&self, word: &str) -> Option<SpellingMatch<'_>> {
         if word.is_empty() {
-            return false;
+            return None;
         }
         let lower = lowercase(word);
-        if self.stem_or_affix(word, false) || word != lower && self.stem_or_affix(&lower, false) {
-            return true;
+        if let Some(witness) = self.stem_or_affix(word, false) {
+            return Some(witness);
+        }
+        if word != lower
+            && let Some(witness) = self.stem_or_affix(&lower, false)
+        {
+            return Some(witness);
         }
 
         // Hunspell also allows all capitals for an entry that begins with a capital.
-        if word != lower
-            && !word.chars().any(char::is_lowercase)
-            && (self.mixed_case.contains(word) || self.stem_or_affix(&initial_capital(&lower), false))
-        {
-            return true;
+        if word != lower && !word.chars().any(char::is_lowercase) {
+            if let Some(stem) = self.mixed_case.get(word) {
+                return Some(SpellingMatch::Stem { stem, prefix: None, suffix: None });
+            }
+            if let Some(witness) = self.stem_or_affix(&initial_capital(&lower), false) {
+                return Some(witness);
+            }
         }
-        ordinal_or_number(&lower)
+        ordinal_or_number(&lower).then_some(SpellingMatch::Number)
     }
 
     fn accepts(&self, word: &str) -> bool {
+        self.match_word(word, None).is_some()
+    }
+
+    fn analyse(&self, word: &str) -> Option<SpellingEvidence> {
+        let mut parts = Vec::new();
+        Some(match self.match_word(word, Some(&mut parts))? {
+            SpellingMatch::Stem { stem, prefix: None, suffix: None } => SpellingEvidence::Entry { stem: stem.into() },
+            SpellingMatch::Stem { stem, prefix, suffix } => {
+                SpellingEvidence::Affixed { stem: stem.into(), prefix, suffix }
+            }
+            SpellingMatch::Compound => SpellingEvidence::Compound { parts },
+            SpellingMatch::Number => SpellingEvidence::Number,
+        })
+    }
+
+    fn match_word(&self, word: &str, parts: Option<&mut Vec<String>>) -> Option<SpellingMatch<'_>> {
         let word = self.converted(word);
-        if self.accepts_whole(&word) {
-            return true;
+        if let Some(witness) = self.match_whole(&word) {
+            return Some(witness);
         }
 
         // After testing an all-capitals word intact, Hunspell looks for breaks in its initial-capital form.
@@ -374,7 +516,10 @@ impl DictionaryData {
         } else {
             word
         };
+        self.match_compound(&word, parts).then_some(SpellingMatch::Compound)
+    }
 
+    fn match_compound(&self, word: &str, parts: Option<&mut Vec<String>>) -> bool {
         // Hunspell can accept a productive compound on its parts. Mark character positions reached
         // by recognised segments, keeping an intact compound eligible as a segment in its own right.
         // American English also strips hyphens at segment edges, so a run of dashes can form a break.
@@ -384,18 +529,37 @@ impl DictionaryData {
         if breaks.is_empty() || breaks.len() == 10 || (default_breaks && breaks.len() == word.len()) {
             return false;
         }
-        let mut reachable = vec![false; breaks.len() + 1];
-        reachable[0] = true;
+        // At most nine breaks were accepted above. Keep one predecessor for each position, on the stack.
+        // Ordinary lookup uses this only to check reachability. Analysis can also follow the chosen path back.
+        let mut predecessors = [None; 10];
+        predecessors[0] = Some(0);
         for (i, start) in std::iter::once(0).chain(breaks.iter().map(|&(at, ch)| at + ch.len_utf8())).enumerate() {
-            if !reachable[i] {
+            if predecessors[i].is_none() {
                 continue;
             }
             for (j, end) in breaks.iter().map(|&(at, _)| at).chain(std::iter::once(word.len())).enumerate().skip(i) {
-                if (default_breaks && start == end) || self.accepts_whole(&word[start..end]) {
+                if (default_breaks && start == end) || self.match_whole(&word[start..end]).is_some() {
                     if j == breaks.len() {
+                        if let Some(parts) = parts {
+                            let mut edge = i;
+                            let mut end = word.len();
+                            loop {
+                                let start =
+                                    if edge == 0 { 0 } else { breaks[edge - 1].0 + breaks[edge - 1].1.len_utf8() };
+                                if start < end {
+                                    parts.push(word[start..end].into());
+                                }
+                                if edge == 0 {
+                                    break;
+                                }
+                                end = breaks[edge - 1].0;
+                                edge = predecessors[edge].expect("reachable compound segment");
+                            }
+                            parts.reverse();
+                        }
                         return true;
                     }
-                    reachable[j + 1] = true;
+                    predecessors[j + 1].get_or_insert(i);
                 }
             }
         }
@@ -443,7 +607,9 @@ fn ordinal_or_number(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CachedLexicon, Dictionary, DictionaryData, Language, Lexicon, WordList};
+    use super::{
+        CachedLexicon, Dictionary, DictionaryData, Language, Lexicon, SpellingAnalysis, SpellingEvidence, WordList,
+    };
     use std::cell::Cell;
 
     #[test]
@@ -453,6 +619,45 @@ mod tests {
         assert_eq!(folded.lookup("ASTER"), Some(true));
         assert_eq!(folded.lookup("Daisy"), None);
         assert_eq!(exact.lookup("aster"), Some(false));
+    }
+
+    #[test]
+    fn supplied_pairs_update_cached_verdicts_and_preserve_affix_evidence() {
+        let mut lexicon = Dictionary::combined(&[], ["hedgecraft"]);
+        // The compound must stay rejected even though both parts are listed, because BREAK 0 disables splitting.
+        assert_eq!(lexicon.lookup("rosebuds"), Some(false));
+        let dictionary = "\u{feff}3\nrosebud/S\nrose\nbud";
+        let affixes = "SET UTF-8\nBREAK 0\nSFX S Y 1\nSFX S 0 s .";
+        lexicon.add_hunspell(dictionary, affixes).unwrap();
+        assert_eq!(lexicon.lookup("rosebuds"), Some(true));
+        assert_eq!(lexicon.lookup("rose-bud"), Some(false));
+        assert_eq!(lexicon.lookup("hedgecraft"), Some(true));
+        assert_eq!(
+            lexicon.analyse("rosebuds").evidence,
+            Some(SpellingEvidence::Affixed { stem: "rosebud".into(), prefix: None, suffix: Some('S') })
+        );
+
+        // An unsuccessful addition does not change the active vocabulary.
+        for (dictionary, affixes) in [
+            ("<html>", "SET UTF-8"),
+            ("1\na", "SET ISO8859-1"),
+            ("1\na", "FLAG long"),
+            ("1\na/S", "SFX S Y 1\nSFX S 0 s ["),
+        ] {
+            assert!(lexicon.add_hunspell(dictionary, affixes).is_err());
+        }
+        assert_eq!(lexicon.lookup("rosebuds"), Some(true));
+        assert_eq!(lexicon.lookup("a"), Some(false));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn native_callers_can_open_a_local_hunspell_pair() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let mut lexicon = Dictionary::combined(&[], std::iter::empty::<String>());
+        lexicon.add_hunspell_files(&path.join("en_GB.dic"), &path.join("en_GB.aff")).unwrap();
+        assert_eq!(lexicon.lookup("colourful"), Some(true));
+        assert!(lexicon.add_hunspell_files(&path.join("missing.dic"), &path.join("en_GB.aff")).is_err());
     }
 
     #[test]
@@ -467,7 +672,7 @@ mod tests {
         let combined = Dictionary::combined(&[Language::Uk], ["ΟΣ-İ"]);
         assert_eq!(combined.lookup("οσ-i"), Some(true));
         assert_eq!(combined.exact_hyphenated("οσ-i"), Some(true));
-        let data = DictionaryData::read("1\nΟΣ-İ", "");
+        let data = DictionaryData::read("1\nΟΣ-İ", "").unwrap();
         assert!(data.has_hyphenated_stem("οσ-i"));
         assert!(!data.has_hyphenated_stem("ος-i"));
     }
@@ -526,5 +731,69 @@ mod tests {
         assert_eq!(american.lookup("super--cool"), Some(true));
         assert_eq!(american.lookup("--cool--"), Some(true));
         assert_eq!(american.lookup("--qzxvbn--"), Some(false));
+    }
+
+    #[test]
+    fn spelling_analysis_distinguishes_listed_hyphens_from_productive_splits() {
+        let dictionary = Dictionary::bundled(Language::Uk);
+        assert!(!dictionary.checked());
+
+        // A listed hyphenated word and its inflection both have an intact stem. A productive compound
+        // may pass lookup too, but its witness consists of independently accepted parts.
+        assert_eq!(
+            dictionary.analyse("CO-OPERATE"),
+            SpellingAnalysis {
+                accepted: true,
+                language: Some(Language::Uk),
+                evidence: Some(SpellingEvidence::Entry { stem: "co-operate".into() }),
+            }
+        );
+        assert_eq!(
+            dictionary.analyse("co-operates").evidence,
+            Some(SpellingEvidence::Affixed { stem: "co-operate".into(), prefix: None, suffix: Some('S') })
+        );
+        assert_eq!(
+            dictionary.analyse("inter-national").evidence,
+            Some(SpellingEvidence::Compound { parts: vec!["inter".into(), "national".into()] })
+        );
+        assert_eq!(dictionary.exact_hyphenated("co-operates"), Some(true));
+        assert_eq!(dictionary.exact_hyphenated("inter-national"), Some(false));
+        assert!(dictionary.checked());
+    }
+
+    #[test]
+    fn spelling_analysis_reports_other_verdicts_and_keeps_lookup_in_agreement() {
+        let dictionary = Dictionary::combined(&[Language::Uk, Language::Usa], ["Thistle-powered"]);
+        assert_eq!(
+            dictionary.analyse("THISTLE-POWERED"),
+            SpellingAnalysis { accepted: true, language: None, evidence: Some(SpellingEvidence::Extra) }
+        );
+        assert_eq!(dictionary.analyse("colorful").language, Some(Language::Usa));
+        assert_eq!(dictionary.analyse("BIONTECH").evidence, Some(SpellingEvidence::Entry { stem: "BioNTech".into() }));
+        assert_eq!(dictionary.analyse("21ST").evidence, Some(SpellingEvidence::Number));
+        assert_eq!(dictionary.analyse("nqqqvmt"), SpellingAnalysis { accepted: false, language: None, evidence: None });
+
+        // American break rules discard empty edge fragments. Keep the actual word in the witness.
+        assert_eq!(
+            dictionary.analyse("--cool--").evidence,
+            Some(SpellingEvidence::Compound { parts: vec!["cool".into()] })
+        );
+        for word in ["", "dahlia", "co-operates", "inter-national", "---", "21st", "colorful", "THISTLE-POWERED"] {
+            assert_eq!(Some(dictionary.analyse(word).accepted), dictionary.lookup(word), "{word}");
+        }
+    }
+
+    #[test]
+    fn spelling_analysis_shows_the_prefix_and_suffix_used_to_restore_a_stem() {
+        // A small fixed affix table makes the crossing and individual flags unambiguous.
+        let data = DictionaryData::read("1\nroot/PS", "PFX P Y 1\nPFX P 0 un .\nSFX S Y 1\nSFX S 0 s .").unwrap();
+        assert_eq!(
+            data.analyse("unroots"),
+            Some(SpellingEvidence::Affixed { stem: "root".into(), prefix: Some('P'), suffix: Some('S') })
+        );
+        assert_eq!(
+            data.analyse("unroot"),
+            Some(SpellingEvidence::Affixed { stem: "root".into(), prefix: Some('P'), suffix: None })
+        );
     }
 }

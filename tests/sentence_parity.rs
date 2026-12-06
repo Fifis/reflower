@@ -1,4 +1,4 @@
-use reflower::{Layout, Options, reflow_with_options};
+use reflower::{Layout, Options, learn_abbreviations, reflow_with_options};
 
 #[test]
 fn url_and_doi_protections_fall_back_independently() {
@@ -66,4 +66,52 @@ fn parentheses_take_precedence_inside_a_grouped_quotation() {
         assert!(row.evidence.ends_with(suffix), "{}", row.evidence);
     }
     assert_eq!(result.audit.len(), 4);
+}
+
+#[test]
+fn scientific_abbreviations_keep_their_source_positions_across_wraps() {
+    let input = "Compare E. coli, H. sapiens and the plant on p. 10, identified n.\nsp.\nin the field.";
+    let options = Options { repair_unmarked: false, layout: Layout::Ignore, ..Options::default() };
+    let result = reflow_with_options(input, &options).unwrap();
+    assert_eq!(result.text, [input.replace('\n', " ")]);
+
+    // Both periods of the taxonomic formula are protected, even across physical lines.
+    // The initials of the other species and the page reference retain their own rule.
+    let actual: Vec<_> = result.audit.iter().map(|row| (row.id.as_str(), row.rule, row.choice)).collect();
+    assert_eq!(
+        actual,
+        [
+            ("1:10:sentence", "S_INITIAL", "keep"),
+            ("1:19:sentence", "S_INITIAL", "keep"),
+            ("1:47:sentence", "S_REFERENCE", "keep"),
+            ("1:65:sentence", "S_SCIENTIFIC_ABBREVIATION", "keep"),
+            ("2:3:sentence", "S_SCIENTIFIC_ABBREVIATION", "keep"),
+            ("3:13:sentence", "S_PARAGRAPH_END", "split"),
+        ]
+    );
+}
+
+#[test]
+fn learners_suggest_abbreviations_and_editable_classes_control_reflow() {
+    let samples =
+        ["The widget uses abbrev. notation.", "Another abbrev. example follows.", "A final abbrev. token appears."];
+    let suggestions = learn_abbreviations(&samples, 3.0, 0.8).unwrap();
+    assert_eq!(suggestions.len(), 1);
+    let suggestion = &suggestions[0];
+    assert_eq!((suggestion.form.as_str(), suggestion.count, suggestion.total, suggestion.ratio), ("abbrev", 3, 3, 1.0));
+
+    // A caller can assign a reviewed form to a reference class. Before that edit, the
+    // same period is treated like any other prospective sentence boundary before a numeral.
+    let input = "See Prop. 3. It follows.";
+    let mut options = Options { repair_unmarked: false, layout: Layout::Ignore, ..Options::default() };
+    let ordinary = reflow_with_options(input, &options).unwrap();
+    options.abbreviations.reference.push("prop".into());
+    let edited = reflow_with_options(input, &options).unwrap();
+    assert_eq!(ordinary.text, ["See Prop.", "3.", "It follows."]);
+    assert_eq!(edited.text, ["See Prop. 3.", "It follows."]);
+    assert_eq!((ordinary.audit[0].rule, ordinary.audit[0].choice), ("S_NEXT_NUMBER", "split"));
+    assert_eq!(
+        (edited.audit[0].id.as_str(), edited.audit[0].rule, edited.audit[0].choice),
+        ("1:9:sentence", "S_REFERENCE", "keep")
+    );
 }

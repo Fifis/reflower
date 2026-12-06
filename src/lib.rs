@@ -20,11 +20,11 @@ pub use audit::AuditRow;
 #[cfg(not(target_arch = "wasm32"))]
 pub use corpora::{CorpusInput, CorpusSummary, test_corpora};
 pub use hardwrap::{HardWrapOptions, HardWrapped, HyphenKind, WrappedHyphen, hard_wrap};
-pub use lexicon::{Dictionary, Lexicon, WordList};
+pub use lexicon::{Dictionary, Lexicon, SpellingAnalysis, SpellingEvidence, WordList};
 pub use petals::{RuleInfo, all_rules};
 pub use profile::{WrapProfile, wrap_profile};
 pub use sentences::{AbbreviationCandidate, Abbreviations, learn_abbreviations};
-pub use wire::{ReflowOptions, detailed_json, reflow_detailed, reflow_text};
+pub use wire::{ReflowOptions, analyse_spelling, detailed_json, reflow_detailed, reflow_result_json, reflow_text};
 
 use audit::{Audit, Decision};
 use paragraphs::indent;
@@ -38,6 +38,16 @@ pub enum ParagraphMode {
     Blank,
     Indent,
     Both,
+}
+
+/// Optional margin policies modelled on GNU fmt's input paragraph detection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FmtMargins {
+    #[default]
+    Legacy,
+    Uniform,
+    Crown,
+    Tagged,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndentCapital {
@@ -70,6 +80,7 @@ pub struct Options {
     pub marker: String,
     pub ambiguous_only: bool,
     pub paragraphs: ParagraphMode,
+    pub fmt_margins: FmtMargins,
     pub indent_min: f64,
     pub indent_base: Option<f64>,
     pub indent_capital: IndentCapital,
@@ -100,6 +111,7 @@ impl Default for Options {
             marker: "!CHECK!".into(),
             ambiguous_only: false,
             paragraphs: ParagraphMode::Blank,
+            fmt_margins: FmtMargins::Legacy,
             indent_min: 2.0,
             indent_base: None,
             indent_capital: IndentCapital::Prefer,
@@ -207,6 +219,59 @@ impl ReflowResult {
     pub fn output(&self) -> String {
         self.text.join("\n")
     }
+}
+
+/// The compact form retains audit IDs and warnings alongside the output lines.
+#[derive(Debug)]
+pub enum ReflowOutput {
+    Plain { text: Vec<String>, audit: Vec<AuditRow>, warnings: Vec<String> },
+    Detailed(Box<ReflowResult>),
+}
+
+impl ReflowOutput {
+    pub fn text(&self) -> &[String] {
+        match self {
+            Self::Plain { text, .. } => text,
+            Self::Detailed(result) => &result.text,
+        }
+    }
+
+    pub fn audit(&self) -> &[AuditRow] {
+        match self {
+            Self::Plain { audit, .. } => audit,
+            Self::Detailed(result) => &result.audit,
+        }
+    }
+
+    pub fn warnings(&self) -> &[String] {
+        match self {
+            Self::Plain { warnings, .. } => warnings,
+            Self::Detailed(result) => &result.warnings,
+        }
+    }
+
+    pub(crate) fn from_result(result: ReflowResult, details: bool) -> Self {
+        if details {
+            Self::Detailed(Box::new(result))
+        } else {
+            Self::Plain { text: result.text, audit: result.audit, warnings: result.warnings }
+        }
+    }
+}
+
+/// Choose the result form without changing the audit, warnings, or reflow decisions.
+pub fn reflow_result(input: &str, options: &Options, details: bool) -> Result<ReflowOutput, String> {
+    reflow_with_options(input, options).map(|result| ReflowOutput::from_result(result, details))
+}
+
+/// Choose the result form while supplying a custom spelling recogniser.
+pub fn reflow_result_with_lexicon(
+    input: &str,
+    options: &Options,
+    lexicon: &dyn Lexicon,
+    details: bool,
+) -> Result<ReflowOutput, String> {
+    reflow_with_lexicon(input, options, lexicon).map(|result| ReflowOutput::from_result(result, details))
 }
 
 /// Run the full cascade with the bundled spelling recogniser.

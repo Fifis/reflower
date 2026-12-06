@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::{Audit, Decision, IndentCapital, Line, Options, Petals, Source};
+use crate::{Audit, Decision, FmtMargins, IndentCapital, Line, Options, Petals, Source};
 
 const INDENT_PETALS: [&str; 5] = ["P_INDENT", "P_INDENT_CASE", "P_PAGE_GAP", "P_INDENT_CHANGE", "P_HANGING"];
 const FLOWED_PETALS: [&str; 3] = ["P_SIGNATURE", "P_QUOTE_DEPTH", "P_FLOWED"];
@@ -165,9 +165,36 @@ fn truth(value: bool) -> &'static str {
     if value { "TRUE" } else { "FALSE" }
 }
 
+fn fmt_margin_boundaries(rules: &mut [&str], indents: &[usize], mode: FmtMargins) {
+    let mut body = None;
+    for (i, rule) in rules.iter_mut().enumerate() {
+        let (previous, current) = (indents[i], indents[i + 1]);
+        // The second line of a crown or tagged paragraph sets its body indent. A tagged first line
+        // must differ from its continuation, so equal margins leave the first line on its own.
+        if rule.is_empty() {
+            let split = match (mode, body) {
+                (FmtMargins::Uniform, _) => previous != current,
+                (_, Some(expected)) => expected != current,
+                (FmtMargins::Tagged, None) => previous == current,
+                _ => false,
+            };
+            if split {
+                *rule = "P_INDENT_CHANGE";
+            }
+        }
+        if is_split(rule) {
+            body = None;
+        } else if body.is_none() {
+            body = Some(current);
+        }
+    }
+}
+
 pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &mut Audit) -> Result<Grouping, String> {
     let ids: Vec<_> = (0..lines.len()).filter(|&i| !lines[i].text.is_empty()).collect();
     let inspect = INDENT_PETALS.iter().any(|rule| petals.has(rule));
+    // Flowed text already gives the sender's boundary instructions. Margin inference is for ordinary text.
+    let use_fmt = !options.flowed && options.fmt_margins != FmtMargins::Legacy && petals.has("P_INDENT_CHANGE");
     let indents: Vec<_> =
         if inspect { ids.iter().map(|&id| indent(&lines[id].raw, options.tab_width)).collect() } else { Vec::new() };
     let baseline = inspect.then(|| options.indent_base.unwrap_or(indents.iter().min().copied().unwrap_or(0) as f64));
@@ -222,7 +249,7 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
             };
 
             // Apply the original first-line indentation policies only where no earlier rule took precedence.
-            if rules[i].is_empty() && indented[i + 1] {
+            if !use_fmt && rules[i].is_empty() && indented[i + 1] {
                 if first_indent && (allowed || !case_gate) {
                     rules[i] = "P_INDENT";
                 } else if case_gate && !allowed {
@@ -232,7 +259,7 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
         }
 
         // A hanging layout reverses just the first-line indentation decisions, preserving explicit boundaries.
-        hanging = petals.has("P_HANGING") && hanging_indent(&indented);
+        hanging = !use_fmt && petals.has("P_HANGING") && hanging_indent(&indented);
         if hanging {
             for (i, rule) in rules.iter_mut().enumerate() {
                 if matches!(*rule, "P_INDENT" | "P_INDENT_CASE") {
@@ -255,7 +282,9 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
         }
 
         // Adopt the second line's indentation as the body margin. An established split resets the reference.
-        if petals.has("P_INDENT_CHANGE") {
+        if use_fmt {
+            fmt_margin_boundaries(&mut rules, &indents, options.fmt_margins);
+        } else if petals.has("P_INDENT_CHANGE") {
             let mut body: Option<usize> = None;
             for (i, rule) in rules.iter_mut().enumerate() {
                 let current = indents[i + 1];
@@ -319,6 +348,10 @@ pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &
                         layout,
                     )
                 });
+                if use_fmt && rule == "P_INDENT_CHANGE" {
+                    evidence =
+                        format!("fmt margin={:?}; previous-indent={}; {evidence}", options.fmt_margins, indents[i]);
+                }
                 if rule == "P_PREFIX" {
                     let joiner = if evidence.is_empty() { "" } else { "; " };
                     evidence = format!(
