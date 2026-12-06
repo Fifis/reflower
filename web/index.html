@@ -10,7 +10,7 @@
 <body>
   <main>
     <header>
-      <h1>Reflower (Устражопер)</h1>
+      <h1>Reflower (Устражёпер)</h1>
       <p id="status" role="status">Loading WebAssembly…</p>
       <button id="load-test-data" type="button" disabled>Load test data</button>
     </header>
@@ -58,6 +58,11 @@ last light fade behind the headland.</textarea>
         </fieldset>
       </div>
     </fieldset>
+
+    <!-- The output changes only when the reader presses Process; edits and option changes merely mark it stale. -->
+    <div class="actions">
+      <button id="process" type="button" disabled>Process</button>
+    </div>
 
     <details id="ocr-review" hidden>
       <summary>OCR review</summary>

@@ -10,8 +10,18 @@ export function renderOcrReview(panel, audit) {
   panel.querySelector('ul').replaceChildren(entries);
 }
 
+// Interface text is kept here, apart from the processing logic, so that it can be localised in one place.
+export const messages = {
+  loadingTestData: 'Loading test data…',
+  testDataFailed: 'Could not load test data.',
+  stale: 'The input or options have changed. Press Process to update the output.',
+  processingFailed: 'Processing failed. The input is unchanged.',
+};
+
+// Connect the editor controls. The output is computed only when the reader presses Process; `reflow` receives the
+// input text and reads every option from the settings controls itself.
 export function connectEditor(
-  { input, output, aggressive, loadButton, rules, status, settings = aggressive },
+  { input, output, processButton, loadButton, rules, status, settings },
   { reflow, rule_metadata, fetchData = fetch },
 ) {
   // The Rust rule table supplies both the order and the explanatory text shown in the browser.
@@ -33,30 +43,46 @@ export function connectEditor(
   rules.replaceChildren(...ruleItems);
   rules.parentElement.hidden = false;
 
-  // Render the sample, then refresh when the input or an option changes.
-  const updateOutput = () => { output.value = reflow(input.value, aggressive.checked); };
-  updateOutput();
-  input.addEventListener('input', updateOutput);
-  settings.addEventListener('change', updateOutput);
+  // Process on request only. A processing error clears the output, so that a stale result cannot be mistaken for
+  // the reconstruction of the current input, and leaves the input untouched.
+  processButton.addEventListener('click', () => {
+    try {
+      output.value = reflow(input.value);
+      status.textContent = '';
+    } catch (error) {
+      output.value = '';
+      status.textContent = messages.processingFailed;
+      console.error(error);
+    }
+  });
+
+  // Edits and option changes never recompute the output; they only warn that an existing result is out of date.
+  const markStale = () => {
+    if (output.value !== '') status.textContent = messages.stale;
+  };
+  input.addEventListener('input', markStale);
+  settings.addEventListener('change', markStale);
   status.textContent = '';
 
-  // Use the ordinary input event so the test text is reflowed with the options currently selected.
+  // Replace the input with the test passage and announce it through the ordinary input event, so that any earlier
+  // output is marked stale. The reader then presses Process with the options currently selected.
   loadButton.addEventListener('click', async () => {
     loadButton.disabled = true;
-    status.textContent = 'Loading test data…';
+    status.textContent = messages.loadingTestData;
     try {
       const response = await fetchData('./static/test.txt');
       if (!response.ok) throw new Error(`Test data request failed with HTTP ${response.status}.`);
       input.value = await response.text();
-      input.dispatchEvent(new Event('input', { bubbles: true }));
       status.textContent = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     } catch {
-      status.textContent = 'Could not load test data.';
+      status.textContent = messages.testDataFailed;
     } finally {
       loadButton.disabled = false;
     }
   });
   loadButton.disabled = false;
+  processButton.disabled = false;
 }
 
 // ALTO records physical lines in XML document order. Use the complete spelling carried by the final HypPart1.

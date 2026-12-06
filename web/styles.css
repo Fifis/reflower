@@ -30,6 +30,26 @@ header {
   font: inherit;
 }
 
+.actions {
+  margin-top: 0.75rem;
+}
+
+#process {
+  border: 1px solid #385986;
+  border-radius: 0.25rem;
+  padding: 0.35rem 1.5rem;
+  background: #385986;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#process:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 #max-empty-lines {
   width: 7em;
 }
@@ -56,8 +76,8 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2%;
-  height: 80vh;
-  height: 80dvh;
+  height: 50vh;
+  height: 50dvh;
   min-height: 18rem;
 }
 
@@ -87,7 +107,7 @@ textarea[readonly] {
   background: #f1f3f6;
 }
 
-textarea:focus-visible, .rule:focus-visible {
+textarea:focus-visible, .rule:focus-visible, #process:focus-visible {
   outline: 2px solid #385986;
   outline-offset: 2px;
 }
@@ -142,15 +162,20 @@ legend, h2 {
   margin-top: 1rem;
 }
 
+/* Fill three columns from top to bottom so the catalogue keeps its execution order. Narrow screens fall back to
+   fewer columns, each at least 16rem wide. The column gap leaves room for the outside list markers of columns two
+   and three, since only the first column receives the list's left padding. */
 #rules {
-  width: fit-content;
+  columns: 3 16rem;
+  column-gap: 3rem;
   margin: 0.25rem 0 0;
-  padding-left: 1.5rem;
+  padding-left: 2.5rem;
 }
 
 .rule {
   position: relative;
   width: fit-content;
+  break-inside: avoid;
   cursor: help;
   text-decoration: underline dotted;
   text-underline-offset: 0.2em;
@@ -161,7 +186,7 @@ legend, h2 {
   bottom: calc(100% + 0.25rem);
   left: 0;
   z-index: 1;
-  visibility: hidden;
+  display: none;
   width: max-content;
   max-width: min(25rem, 75vw);
   border-radius: 0.25rem;
@@ -171,7 +196,9 @@ legend, h2 {
   font-size: 0.875rem;
 }
 
+/* An undisplayed tooltip adds no scrollable overflow, even beside the right-hand column. Screen readers still read
+   it through aria-describedby. */
 .rule:hover .rule-description,
 .rule:focus .rule-description {
-  visibility: visible;
+  display: block;
 }

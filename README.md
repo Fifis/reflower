@@ -1,9 +1,11 @@
 # ‘Reflower’: text un-hard-wrapping and re-flow tool
 
 Reflower is a text re-flower that turns hard-wrapped texts with arbitrary line breaks into sentences and re-glues together hyphenated words, yielding neat paragraphs with one word per line. Ambiguous cases are marked separately, and the user is prompted to review each flagged doubtful decisions manually.
-Insert your text into the left form and click the ‘Re-flow’ button – the result will appear on the right. The tool supports (as of now) English (British asnd US) and Russian dictionaries.
+Insert your text into the left form and click the ‘Process’ button – the result will appear on the right. The tool supports (as of now) English (British and US) and Russian dictionaries.
 The programme runs locally on your machine; the data are never uploaded or transmitted online because the tool is written in WebAssembly and it is your browser and your CPU that are doing all the heavy-lifting.
-Paste text in the left pane and the right pane updates as you type. British and American spelling evidence runs locally
+Paste text in the left pane and press ‘Process’ to update the right pane; editing the text or changing an option never
+recomputes the output by itself, but marks an earlier result as out of date. British and American spelling evidence
+runs locally.
 The Rust library also returns test audit results in which the coordinates of each applied rule are marked by row and column number, as well as the rule label.
 
 ## Rust and WebAssembly controls

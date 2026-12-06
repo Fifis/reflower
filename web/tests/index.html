@@ -8,16 +8,21 @@
   <h1>Reflower editor tests</h1>
   <pre id="result">Running…</pre>
   <script type="module">
-    import { connectEditor, readAlto, renderOcrReview } from '../editor.js';
+    import { connectEditor, messages, readAlto, renderOcrReview } from '../editor.js';
 
     const result = document.getElementById('result');
     try {
-      // Build an editor fixture with a small stand-in for the compiled Rust module.
+      // Build an editor fixture with a small stand-in for the compiled Rust module. Like app.js, the stand-in reads
+      // its option from the settings controls at the moment of processing.
       const input = document.createElement('textarea');
       const output = document.createElement('textarea');
+      const settings = document.createElement('fieldset');
       const aggressive = document.createElement('input');
       aggressive.type = 'checkbox';
       aggressive.checked = true;
+      settings.append(aggressive);
+      const processButton = document.createElement('button');
+      processButton.disabled = true;
       const loadButton = document.createElement('button');
       loadButton.disabled = true;
       const rules = document.createElement('ol');
@@ -30,11 +35,16 @@
       const calls = [];
       const requests = [];
       let finishRequest;
+      let failNextCall = false;
 
-      connectEditor({ input, output, aggressive, loadButton, rules, status }, {
-        reflow(text, removeHyphen) {
-          calls.push([text, removeHyphen]);
-          return removeHyphen ? text.toUpperCase() : text;
+      connectEditor({ input, output, processButton, loadButton, rules, status, settings }, {
+        reflow(text) {
+          if (failNextCall) {
+            failNextCall = false;
+            throw new Error('Engine failure');
+          }
+          calls.push([text, aggressive.checked]);
+          return aggressive.checked ? text.toUpperCase() : text;
         },
         rule_metadata() {
           return JSON.stringify([
@@ -48,16 +58,38 @@
         },
       });
 
-      // Verify the sample, a text edit, and the change to the hyphenation option.
-      if (output.value !== 'A SAMPLE' || status.textContent !== '') throw new Error('The sample did not run.');
+      // Nothing is processed until the reader presses Process.
+      if (calls.length !== 0 || output.value !== '' || status.textContent !== '' || processButton.disabled) {
+        throw new Error('The editor processed text before Process was pressed, or did not enable the button.');
+      }
+      processButton.click();
+      if (output.value !== 'A SAMPLE' || status.textContent !== '') throw new Error('Process did not run the sample.');
+
+      // Editing the input or changing an option leaves the output untouched and marks it stale.
       input.value = 'A new passage';
       input.dispatchEvent(new Event('input'));
-      if (output.value !== 'A NEW PASSAGE') throw new Error('Editing the input did not update the output.');
+      if (output.value !== 'A SAMPLE' || calls.length !== 1 || status.textContent !== messages.stale) {
+        throw new Error('Editing the input updated the output or failed to mark it stale.');
+      }
       aggressive.checked = false;
-      aggressive.dispatchEvent(new Event('change'));
-      const expectedCalls = [['A sample', true], ['A new passage', true], ['A new passage', false]];
-      if (output.value !== 'A new passage' || JSON.stringify(calls) !== JSON.stringify(expectedCalls)) {
-        throw new Error('Changing the hyphenation option did not update the output.');
+      aggressive.dispatchEvent(new Event('change', { bubbles: true }));
+      if (output.value !== 'A SAMPLE' || calls.length !== 1 || status.textContent !== messages.stale) {
+        throw new Error('Changing an option updated the output or failed to mark it stale.');
+      }
+
+      // Process reads the current text and options together.
+      processButton.click();
+      const expectedCalls = [['A sample', true], ['A new passage', false]];
+      if (output.value !== 'A new passage' || status.textContent !== '' ||
+          JSON.stringify(calls) !== JSON.stringify(expectedCalls)) {
+        throw new Error('Process did not use the current input and options.');
+      }
+
+      // A processing error clears the output, keeps the input, and reports the failure.
+      failNextCall = true;
+      processButton.click();
+      if (output.value !== '' || input.value !== 'A new passage' || status.textContent !== messages.processingFailed) {
+        throw new Error('A processing error was not reported safely.');
       }
 
       // Verify execution order, safe text insertion, and keyboard access to each rule description.
@@ -71,17 +103,24 @@
         throw new Error('The rule description is missing or inaccessible.');
       }
 
-      // Fetch the test passage and send it through the same reflow event as a text edit.
+      // Loading the test passage fills the input but does not process it; an earlier output is marked stale.
+      processButton.click();
       loadButton.click();
-      if (requests.join() !== './static/test.txt' || !loadButton.disabled || input.value !== 'A new passage') {
+      if (requests.join() !== './static/test.txt' || !loadButton.disabled || input.value !== 'A new passage' ||
+          status.textContent !== messages.loadingTestData) {
         throw new Error('The test data request did not start as expected.');
       }
+      const callsBeforeLoad = calls.length;
       const passage = 'A wrapped\ntest passage.';
       finishRequest({ ok: true, text: async () => passage });
       await new Promise(resolve => setTimeout(resolve, 0));
-      if (input.value !== passage || output.value !== passage || loadButton.disabled || status.textContent !== '' ||
-          JSON.stringify(calls.at(-1)) !== JSON.stringify([passage, false])) {
-        throw new Error('Loading test data did not fill and reflow the input with the current options.');
+      if (input.value !== passage || output.value !== 'A new passage' || loadButton.disabled ||
+          calls.length !== callsBeforeLoad || status.textContent !== messages.stale) {
+        throw new Error('Loading test data processed the passage or failed to mark the output stale.');
+      }
+      processButton.click();
+      if (output.value !== passage || JSON.stringify(calls.at(-1)) !== JSON.stringify([passage, false])) {
+        throw new Error('The loaded test passage was not processed with the current options.');
       }
 
       // An HTTP error leaves both panes intact and lets the reader retry.
@@ -90,7 +129,7 @@
       finishRequest({ ok: false, status: 404, text: async () => '<h1>Not found</h1>' });
       await new Promise(resolve => setTimeout(resolve, 0));
       if (input.value !== passage || output.value !== passage || calls.length !== callCount || loadButton.disabled ||
-          status.textContent !== 'Could not load test data.') {
+          status.textContent !== messages.testDataFailed) {
         throw new Error('A failed test data request altered the editor or failed to report the error.');
       }
 

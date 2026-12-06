@@ -12,9 +12,17 @@ try {
   const review = document.getElementById('ocr-review');
   const configuration = new ReflowOptions();
   const flags = new Map(Array.from(settings.querySelectorAll('input[type="checkbox"]'), input => [input.name, input]));
+
+  // DelSp only applies to flowed text. Preserve the checkbox value if the reader switches back to flowed input.
+  // This adjusts the controls immediately but leaves the output alone until the reader presses Process.
+  const synchroniseDelSp = () => { flags.get('delsp').disabled = !flags.get('flowed').checked; };
+  synchroniseDelSp();
+  flags.get('flowed').addEventListener('change', synchroniseDelSp);
+
+  // Read every option from the controls at the moment of processing, then run the compiled engine.
+  // The OCR review is cleared first, so that a failed run cannot leave the notices of an earlier one on display.
   const reflow = text => {
-    // DelSp only applies to flowed text. Preserve the checkbox value if the reader switches back to flowed input.
-    flags.get('delsp').disabled = !flags.get('flowed').checked;
+    renderOcrReview(review, []);
     for (const [name, input] of flags) {
       configuration.set_flag(name, input.checked && !input.disabled);
     }
@@ -22,7 +30,6 @@ try {
     const limit = maxEmptyLines.valueAsNumber;
     configuration.set_max_empty_lines(Number.isInteger(limit) ? Math.min(4294967295, Math.max(0, limit)) : 0);
     if (!flags.get('extended').checked) {
-      renderOcrReview(review, []);
       return reflow_text(text, configuration);
     }
     // Keep diagnostic flags out of the copyable text. Ordinary, definite audit rows are unnecessary here.
@@ -35,7 +42,7 @@ try {
   connectEditor({
     input: document.getElementById('input'),
     output: document.getElementById('output'),
-    aggressive: document.getElementById('aggressive'),
+    processButton: document.getElementById('process'),
     loadButton: document.getElementById('load-test-data'),
     rules: document.getElementById('rules'),
     status,

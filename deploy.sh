@@ -1,26 +1,19 @@
 #!/usr/bin/env bash
-# Run ./deploy.sh ftp.cluster027.hosting.ovh.net kostyrkalu/tools/reflower
-# Requires lftp and the Rust tools in README.md. Store FTP credentials in ~/.netrc (chmod 600).
+# Run ./deploy.sh with lftp and wasm-bindgen-cli 0.2.130 installed.
+# Enable SFTP for the OVH user and store its credentials in ~/.netrc (chmod 600).
 set -euo pipefail
-
-host=${1:?FTP hostname required}
-remote_dir=${2:?Remote directory required}
-# Only pass hostname and path characters to lftp's command parser.
-[[ $host =~ ^[[:alnum:]][[:alnum:].-]*$ && $remote_dir =~ ^[[:alnum:]_./][[:alnum:]_./-]*$ ]] ||
-  { echo 'Use a bare FTP hostname and a simple remote directory path.' >&2; exit 2; }
 
 # Build the browser module beside the static page.
 cd -- "$(dirname -- "$0")"
 cargo build --locked --release --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/reflower.wasm
 
-# Upload the application and its test passages over FTPS, replacing each file once sent.
+# A bare hostname lets lftp read the existing login from ~/.netrc.
 cd web
-lftp --norc -c "
+lftp --norc -c '
   set cmd:fail-exit yes; set xfer:use-temp-file yes
-  set ftp:ssl-force yes; set ftp:ssl-protect-data yes; set ssl:verify-certificate yes
-  open $host
-  mput -d -O $remote_dir pkg/reflower_bg.wasm pkg/reflower.js static/test.txt static/test-paragon.txt \
-    app.js editor.js styles.css index.html
-"
+  set cmd:default-protocol sftp
+  open -p 22 ftp.cluster027.hosting.ovh.net
+  mput -d -O kostyrkalu/tools/reflower pkg/reflower_bg.wasm pkg/reflower.js static/test.txt static/test-paragon.txt app.js editor.js styles.css index.html
+'
 
