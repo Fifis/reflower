@@ -1,0 +1,432 @@
+use std::borrow::Cow;
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::{Audit, Decision, IndentCapital, Line, Options, Petals, Source};
+
+const INDENT_PETALS: [&str; 5] = ["P_INDENT", "P_INDENT_CASE", "P_PAGE_GAP", "P_INDENT_CHANGE", "P_HANGING"];
+const FLOWED_PETALS: [&str; 3] = ["P_SIGNATURE", "P_QUOTE_DEPTH", "P_FLOWED"];
+
+static CAPITAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{Lu}").expect("uppercase letter pattern"));
+
+pub(crate) struct Grouping {
+    pub(crate) groups: Vec<Vec<usize>>,
+    pub(crate) baseline: Option<f64>,
+    pub(crate) review_lines: Vec<usize>,
+}
+
+// These match the horizontal and vertical whitespace classes used by the R code's PCRE patterns.
+pub(crate) fn horizontal(ch: char) -> bool {
+    matches!(
+        ch,
+        '\t' | ' ' | '\u{a0}' | '\u{1680}' | '\u{180e}' | '\u{2000}'
+            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
+}
+
+pub(crate) fn whitespace(ch: char) -> bool {
+    horizontal(ch) || matches!(ch, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+// Expand embedded line breaks once, dropping the empty field after a terminal newline as strsplit does.
+pub(crate) fn physical_lines(input: &str) -> Vec<String> {
+    let text = if input.contains('\r') {
+        Cow::Owned(input.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(input)
+    };
+    text.split_terminator('\n').map(str::to_owned).collect()
+}
+
+// Mask a prefix with a space for each Unicode character so that the audit can still address the source.
+fn mask(raw: &mut String, start: usize, end: usize) {
+    raw.replace_range(start..end, &" ".repeat(raw[start..end].chars().count()));
+}
+
+fn prefix_end(line: &str, prefix: &str, bare: &str) -> Option<(usize, usize)> {
+    let leading = line.len() - line.trim_start_matches(horizontal).len();
+    // Try the same greedy leading indentation as ^\h*. Shorter matches allow a prefix that starts with space.
+    let starts = std::iter::once(leading).chain(line[..leading].char_indices().rev().map(|(i, _)| i));
+    for start in starts {
+        let rest = &line[start..];
+        if rest.starts_with(prefix) {
+            return Some((leading, (start + prefix.len()).max(leading)));
+        }
+        // A bare marker is only a prefix on its own physical line, where it represents an empty quoted line.
+        if !bare.is_empty() && bare != prefix && rest == bare {
+            return Some((leading, line.len()));
+        }
+    }
+    None
+}
+
+pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>) {
+    let original = physical_lines(input);
+    let lines = original
+        .iter()
+        .enumerate()
+        .map(|(i, input_line)| {
+            let mut raw = input_line.clone();
+            let (mut depth, mut soft, mut signature, mut prefixed) = (0, false, false, false);
+
+            // Read RFC 3676 signals before normalisation removes trailing soft-break spaces and quote markers.
+            if options.flowed {
+                depth = raw.bytes().take_while(|&ch| ch == b'>').count();
+                let content = &raw[depth..];
+                let content = content.strip_prefix(' ').unwrap_or(content);
+                signature = content == "-- ";
+                soft = content.ends_with(' ') && !signature;
+                mask(&mut raw, 0, depth);
+            } else if let Some(prefix) = &options.prefix {
+                let bare = prefix.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+                if let Some((start, end)) = prefix_end(&raw, prefix, bare) {
+                    prefixed = true;
+                    mask(&mut raw, start, end);
+                }
+            }
+
+            // Collapse whitespace runs, retaining the physical origin of each surviving space. Sentence rules use
+            // this to distinguish a line-leading numeral from one following a word on the same physical line.
+            let mut text = String::with_capacity(raw.len());
+            let mut map = Vec::new();
+            let mut gap = None;
+            for (column, ch) in raw.chars().enumerate() {
+                let source = Source { line: i + 1, column: column + 1 };
+                if whitespace(ch) {
+                    if !text.is_empty() {
+                        gap.get_or_insert(source);
+                    }
+                    continue;
+                }
+                if let Some(first_space) = gap.take() {
+                    text.push(' ');
+                    map.push(Some(first_space));
+                }
+                text.push(ch);
+                map.push(Some(source));
+            }
+            Line { raw, text, map, prefixed, depth, soft, signature }
+        })
+        .collect();
+    (original, lines)
+}
+
+// Measure the left margin in visual columns. Tabs advance to the next stop, while source columns count characters.
+pub(crate) fn indent(line: &str, tab_width: usize) -> usize {
+    let mut column = 0_usize;
+    for ch in line.trim_start_matches('\x0c').chars().take_while(|&ch| horizontal(ch)) {
+        let advance = if ch == '\t' { tab_width - column % tab_width } else { 1 };
+        column = column.saturating_add(advance);
+    }
+    column
+}
+
+fn hanging_indent(indented: &[bool]) -> bool {
+    if indented.len() < 2 || indented[0] {
+        return false;
+    }
+
+    // Compare the average lengths of consecutive indented and baseline runs. Two indented runs provide evidence.
+    let mut lengths = [0; 2];
+    let mut runs = [0; 2];
+    let mut previous = None;
+    for &line in indented {
+        let kind = usize::from(line);
+        lengths[kind] += 1;
+        runs[kind] += usize::from(previous != Some(line));
+        previous = Some(line);
+    }
+    runs[1] >= 2 && lengths[1] as u128 * runs[0] as u128 >= lengths[0] as u128 * runs[1] as u128
+}
+
+fn is_opener(ch: char) -> bool {
+    matches!(ch, '“' | '‘' | '"' | '\'' | '(' | '[' | '{')
+}
+
+fn is_terminal(line: &str) -> bool {
+    line.trim_end_matches(['”', '’', '"', '\'', ')', ']', '}']).ends_with(['.', '!', '?', '…'])
+}
+
+fn is_split(rule: &str) -> bool {
+    matches!(rule, "P_BLANK" | "P_INDENT" | "P_INDENT_CHANGE" | "P_HANGING" | "P_PREFIX")
+        || FLOWED_PETALS.contains(&rule)
+}
+
+fn head(text: &str, count: usize) -> &str {
+    &text[..text.char_indices().nth(count).map_or(text.len(), |(i, _)| i)]
+}
+
+fn tail(text: &str, count: usize) -> &str {
+    &text[text.char_indices().nth_back(count - 1).map_or(0, |(i, _)| i)..]
+}
+
+fn truth(value: bool) -> &'static str {
+    if value { "TRUE" } else { "FALSE" }
+}
+
+pub(crate) fn group(lines: &[Line], options: &Options, petals: &Petals, audit: &mut Audit) -> Result<Grouping, String> {
+    let ids: Vec<_> = (0..lines.len()).filter(|&i| !lines[i].text.is_empty()).collect();
+    let inspect = INDENT_PETALS.iter().any(|rule| petals.has(rule));
+    let indents: Vec<_> =
+        if inspect { ids.iter().map(|&id| indent(&lines[id].raw, options.tab_width)).collect() } else { Vec::new() };
+    let baseline = inspect.then(|| options.indent_base.unwrap_or(indents.iter().min().copied().unwrap_or(0) as f64));
+    let Some(&first) = ids.first() else {
+        return Ok(Grouping { groups: Vec::new(), baseline, review_lines: Vec::new() });
+    };
+
+    // Resolve explicit source structure first. Only the first applicable rule claims a boundary.
+    let blank = petals.has("P_BLANK");
+    let prefix = options.prefix.is_some() && petals.has("P_PREFIX");
+    let signature = options.flowed && petals.has("P_SIGNATURE");
+    let quote_depth = options.flowed && petals.has("P_QUOTE_DEPTH");
+    let flowed = options.flowed && petals.has("P_FLOWED");
+    let mut rules = Vec::with_capacity(ids.len() - 1);
+    for pair in ids.windows(2) {
+        let (previous, following) = (pair[0], pair[1]);
+        let (left, right) = (&lines[previous], &lines[following]);
+        let rule = if blank && following - previous > 1 {
+            "P_BLANK"
+        } else if prefix && left.prefixed != right.prefixed {
+            "P_PREFIX"
+        } else if signature && (left.signature || right.signature) {
+            "P_SIGNATURE"
+        } else if quote_depth && left.depth != right.depth {
+            "P_QUOTE_DEPTH"
+        } else if flowed && !left.soft {
+            "P_FLOWED"
+        } else {
+            ""
+        };
+        rules.push(rule);
+    }
+
+    // Calculate these flags once to reuse them both for decision-making and for the final evidence.
+    let mut capitals = Vec::new();
+    let mut terminals = Vec::new();
+    let mut page_gaps = Vec::new();
+    let mut hanging = false;
+    if let Some(margin) = baseline.filter(|_| ids.len() > 1) {
+        let indented: Vec<_> = indents.iter().map(|&i| i as f64 - margin >= options.indent_min).collect();
+        let first_indent = petals.has("P_INDENT");
+        let case_gate = petals.has("P_INDENT_CASE");
+        for (i, pair) in ids.windows(2).enumerate() {
+            let capital = CAPITAL.is_match(lines[pair[1]].text.trim_start_matches(is_opener));
+            let terminal = is_terminal(&lines[pair[0]].text);
+            capitals.push(capital);
+            terminals.push(terminal);
+            let allowed = match options.indent_capital {
+                IndentCapital::Prefer => capital || terminal,
+                IndentCapital::Required => capital,
+                IndentCapital::Ignore => true,
+            };
+
+            // Apply the original first-line indentation policies only where no earlier rule took precedence.
+            if rules[i].is_empty() && indented[i + 1] {
+                if first_indent && (allowed || !case_gate) {
+                    rules[i] = "P_INDENT";
+                } else if case_gate && !allowed {
+                    rules[i] = "P_INDENT_CASE";
+                }
+            }
+        }
+
+        // A hanging layout reverses just the first-line indentation decisions, preserving explicit boundaries.
+        hanging = petals.has("P_HANGING") && hanging_indent(&indented);
+        if hanging {
+            for (i, rule) in rules.iter_mut().enumerate() {
+                if matches!(*rule, "P_INDENT" | "P_INDENT_CASE") {
+                    *rule = "";
+                }
+                if rule.is_empty() && !indented[i + 1] {
+                    *rule = "P_HANGING";
+                }
+            }
+        }
+
+        // A form feed belongs to the gap if it follows the previous visible line and is at or before the next.
+        let keep_page_gap = petals.has("P_PAGE_GAP");
+        for (i, pair) in ids.windows(2).enumerate() {
+            let gap = lines[pair[0] + 1..=pair[1]].iter().any(|line| line.raw.contains('\x0c'));
+            page_gaps.push(gap);
+            if keep_page_gap && rules[i].is_empty() && (pair[1] - pair[0] > 1 || gap) {
+                rules[i] = "P_PAGE_GAP";
+            }
+        }
+
+        // Adopt the second line's indentation as the body margin. An established split resets the reference.
+        if petals.has("P_INDENT_CHANGE") {
+            let mut body: Option<usize> = None;
+            for (i, rule) in rules.iter_mut().enumerate() {
+                let current = indents[i + 1];
+                if is_split(rule) {
+                    body = None;
+                } else if let Some(expected) = body {
+                    if rule.is_empty() && current.abs_diff(expected) as f64 >= options.indent_min {
+                        *rule = "P_INDENT_CHANGE";
+                        body = None;
+                    }
+                } else {
+                    body = Some(current);
+                }
+            }
+        }
+    }
+
+    // Settle overrides before numbering paragraphs, while giving the audit the original choice to record.
+    let mut groups = vec![vec![first]];
+    let mut review_lines = Vec::new();
+    for (i, &rule) in rules.iter().enumerate() {
+        let (previous, following) = (ids[i], ids[i + 1]);
+        let (left, right) = (&lines[previous], &lines[following]);
+        let source = right.map[0].expect("visible line starts at a source character");
+        if !rule.is_empty() {
+            let (decision, context) = if rule == "P_BLANK" {
+                (
+                    Decision::new(
+                        "paragraph",
+                        rule,
+                        "split",
+                        "",
+                        false,
+                        "Blank-line separator; paragraph boundary is mandatory.",
+                    ),
+                    head(&right.text, 70).to_owned(),
+                )
+            } else if FLOWED_PETALS.contains(&rule) {
+                let signature = if left.signature || right.signature { "; signature separator" } else { "" };
+                let ending = if left.soft { "flowed" } else { "fixed" };
+                let evidence = format!(
+                    "format=flowed; quote depth previous={}, current={}; previous line {ending}{signature}",
+                    left.depth, right.depth,
+                );
+                (Decision::new("paragraph", rule, "split", "keep", false, evidence), head(&right.text, 70).into())
+            } else {
+                let mut evidence = baseline.map_or_else(String::new, |margin| {
+                    let layout = if hanging { "; hanging-indent layout" } else { "" };
+                    format!(
+                        concat!(
+                            "indent={}; baseline={}; threshold={}; capital={}; ",
+                            "previous-terminal={}; blank-gap={}; form-feed={}{}"
+                        ),
+                        indents[i + 1],
+                        margin,
+                        options.indent_min,
+                        truth(capitals[i]),
+                        truth(terminals[i]),
+                        truth(following - previous > 1),
+                        truth(page_gaps[i]),
+                        layout,
+                    )
+                });
+                if rule == "P_PREFIX" {
+                    let joiner = if evidence.is_empty() { "" } else { "; " };
+                    evidence = format!(
+                        "prefixed previous={}; prefixed current={}{joiner}{evidence}",
+                        truth(left.prefixed),
+                        truth(right.prefixed),
+                    );
+                }
+                review_lines.push(previous + 1);
+                let choices = if is_split(rule) { ("split", "keep") } else { ("keep", "split") };
+                (
+                    Decision::new("paragraph", rule, choices.0, choices.1, true, evidence),
+                    format!("{} ⏎ {}", tail(&left.text, 65), head(&right.text, 65)),
+                )
+            };
+            let split = audit.resolve(source, &decision)? == "split";
+            let number = groups.len() + usize::from(split);
+            audit.record(number, source, decision, context)?;
+            if split {
+                groups.push(Vec::new());
+            }
+        }
+        groups.last_mut().expect("first paragraph was allocated").push(following);
+    }
+    Ok(Grouping { groups, baseline, review_lines })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AuditRow, ParagraphMode};
+
+    fn decisions(text: &str, options: Options) -> (Grouping, Vec<AuditRow>) {
+        let (_, lines) = prepare(text, &options);
+        let mut audit = Audit::new(&options.overrides).unwrap();
+        let grouping = group(&lines, &options, &Petals::from_options(&options).unwrap(), &mut audit).unwrap();
+        (grouping, audit.finish().unwrap())
+    }
+
+    #[test]
+    fn blank_lines_precede_flowed_rules_and_signatures_precede_quote_depth() {
+        let text = "Reply.\n\n> Quoted.\n>> -- \n> Goodbye.";
+        let (group, audit) = decisions(text, Options { flowed: true, ..Options::default() });
+        assert_eq!(group.groups, [vec![0], vec![2], vec![3], vec![4]]);
+        assert!(group.review_lines.is_empty());
+        assert_eq!(audit.iter().map(|row| row.rule).collect::<Vec<_>>(), ["P_BLANK", "P_SIGNATURE", "P_SIGNATURE"]);
+    }
+
+    #[test]
+    fn page_gaps_keep_the_line_together_before_testing_body_indent() {
+        let text =
+            "The rose addressed the room\nwith recognisable dignity\n\x0c\n    while the iris considered its reply.";
+        let options = Options {
+            paragraphs: ParagraphMode::Indent,
+            indent_capital: IndentCapital::Required,
+            ..Options::default()
+        };
+        let (group, audit) = decisions(text, options.clone());
+        assert_eq!(group.groups, [vec![0, 1, 3]]);
+        assert_eq!(group.review_lines, [2]);
+        assert_eq!((audit[0].rule, audit[0].choice), ("P_INDENT_CASE", "keep"));
+
+        // With the ordinary indentation pair inactive, the page-gap keep still wins over body-indent drift.
+        let options = Options { exclude: vec!["P_INDENT".into(), "P_INDENT_CASE".into()], ..options };
+        let (group, audit) = decisions(text, options);
+        assert_eq!(group.groups, [vec![0, 1, 3]]);
+        assert_eq!((audit[0].rule, audit[0].choice), ("P_PAGE_GAP", "keep"));
+    }
+
+    #[test]
+    fn an_override_keeps_an_indented_line_in_the_preceding_paragraph() {
+        let text = "The rose addressed the room.\n    The iris replied.";
+        let options = Options {
+            paragraphs: ParagraphMode::Indent,
+            overrides: vec![("2:5:paragraph".into(), "keep".into())],
+            ..Options::default()
+        };
+        let (group, audit) = decisions(text, options);
+        assert_eq!(group.groups, [vec![0, 1]]);
+        assert_eq!(group.review_lines, [1]);
+        assert_eq!((audit[0].rule, audit[0].choice, audit[0].paragraph), ("OVERRIDE", "keep", 1));
+    }
+
+    #[test]
+    fn hanging_indents_require_two_sustained_runs_after_a_baseline() {
+        assert!(hanging_indent(&[false, true, true, false, true]));
+        assert!(!hanging_indent(&[true, false, false, true, false]));
+        assert!(!hanging_indent(&[false, true]));
+        assert!(!hanging_indent(&[false, true, false, false, false, true, false, false]));
+    }
+
+    #[test]
+    fn prefix_masking_preserves_original_character_columns() {
+        let options = Options { prefix: Some("# ".into()), ..Options::default() };
+        let (original, lines) = prepare("  # Églantine flourishes.\n#", &options);
+        assert_eq!(original, ["  # Églantine flourishes.", "#"]);
+        assert_eq!(lines[0].text, "Églantine flourishes.");
+        assert_eq!(lines[0].map[0].map(|p| (p.line, p.column)), Some((1, 5)));
+        assert!(lines[1].prefixed && lines[1].text.is_empty());
+    }
+
+    #[test]
+    fn flowed_preparation_detects_quote_depth_and_signature_before_trimming() {
+        let options = Options { flowed: true, ..Options::default() };
+        let (_, lines) = prepare(">> Élan \r\n>> -- \r\n> Fin.", &options);
+        assert_eq!((lines[0].depth, lines[0].soft), (2, true));
+        assert_eq!(lines[0].map[0].map(|p| p.column), Some(4));
+        assert!(lines[1].signature && !lines[1].soft);
+        assert_eq!(lines[2].depth, 1);
+    }
+}

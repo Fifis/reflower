@@ -1,0 +1,15 @@
+[package]
+name = "reflower"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+regex = "1"
+wasm-bindgen = "=0.2.130"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+md5 = "0.8"
+roxmltree = "0.21"

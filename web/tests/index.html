@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>Reflower editor tests</title>
+</head>
+<body>
+  <h1>Reflower editor tests</h1>
+  <pre id="result">Running…</pre>
+  <script type="module">
+    import { connectEditor, readAlto } from '../editor.js';
+
+    const result = document.getElementById('result');
+    try {
+      // Build an editor fixture with a small stand-in for the compiled Rust module.
+      const input = document.createElement('textarea');
+      const output = document.createElement('textarea');
+      const aggressive = document.createElement('input');
+      aggressive.type = 'checkbox';
+      aggressive.checked = true;
+      const loadButton = document.createElement('button');
+      loadButton.disabled = true;
+      const rules = document.createElement('ol');
+      const section = document.createElement('section');
+      section.hidden = true;
+      section.append(rules);
+      const status = document.createElement('p');
+      status.textContent = 'Loading…';
+      input.value = 'A sample';
+      const calls = [];
+      const requests = [];
+      let finishRequest;
+
+      connectEditor({ input, output, aggressive, loadButton, rules, status }, {
+        reflow(text, removeHyphen) {
+          calls.push([text, removeHyphen]);
+          return removeHyphen ? text.toUpperCase() : text;
+        },
+        rule_metadata() {
+          return JSON.stringify([
+            { id: 'first', label: 'First rule', description: 'First <description>' },
+            { id: 'second', description: 'Second description' },
+          ]);
+        },
+        fetchData(path) {
+          requests.push(path);
+          return new Promise(resolve => { finishRequest = resolve; });
+        },
+      });
+
+      // Verify the sample, a text edit, and the change to the hyphenation option.
+      if (output.value !== 'A SAMPLE' || status.textContent !== '') throw new Error('The sample did not run.');
+      input.value = 'A new passage';
+      input.dispatchEvent(new Event('input'));
+      if (output.value !== 'A NEW PASSAGE') throw new Error('Editing the input did not update the output.');
+      aggressive.checked = false;
+      aggressive.dispatchEvent(new Event('change'));
+      const expectedCalls = [['A sample', true], ['A new passage', true], ['A new passage', false]];
+      if (output.value !== 'A new passage' || JSON.stringify(calls) !== JSON.stringify(expectedCalls)) {
+        throw new Error('Changing the hyphenation option did not update the output.');
+      }
+
+      // Verify execution order, safe text insertion, and keyboard access to each rule description.
+      const [first, second] = rules.children;
+      if (section.hidden || rules.children.length !== 2 || first.firstChild.textContent !== 'First rule' ||
+          second.firstChild.textContent !== 'second') {
+        throw new Error('The rule list disagrees with the rule table.');
+      }
+      if (first.tabIndex !== 0 || first.getAttribute('aria-describedby') !== first.lastChild.id ||
+          first.lastChild.getAttribute('role') !== 'tooltip' || first.lastChild.textContent !== 'First <description>') {
+        throw new Error('The rule description is missing or inaccessible.');
+      }
+
+      // Fetch the test passage and send it through the same reflow event as a text edit.
+      loadButton.click();
+      if (requests.join() !== './static/test.txt' || !loadButton.disabled || input.value !== 'A new passage') {
+        throw new Error('The test data request did not start as expected.');
+      }
+      const passage = 'A wrapped\ntest passage.';
+      finishRequest({ ok: true, text: async () => passage });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (input.value !== passage || output.value !== passage || loadButton.disabled || status.textContent !== '' ||
+          JSON.stringify(calls.at(-1)) !== JSON.stringify([passage, false])) {
+        throw new Error('Loading test data did not fill and reflow the input with the current options.');
+      }
+
+      // An HTTP error leaves both panes intact and lets the reader retry.
+      const callCount = calls.length;
+      loadButton.click();
+      finishRequest({ ok: false, status: 404, text: async () => '<h1>Not found</h1>' });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (input.value !== passage || output.value !== passage || calls.length !== callCount || loadButton.disabled ||
+          status.textContent !== 'Could not load test data.') {
+        throw new Error('A failed test data request altered the editor or failed to report the error.');
+      }
+
+      // ALTO namespaces are immaterial. A block separator counts towards the physical source line numbers.
+      const alto = readAlto(`<alto xmlns="urn:alto:test"><TextBlock>
+        <TextLine><String CONTENT="First."/></TextLine></TextBlock><TextBlock>
+        <TextLine><String CONTENT="A"/><SP/><String CONTENT="sun" SUBS_TYPE="HypPart1" SUBS_CONTENT="sunflower"/>
+          <HYP CONTENT="¬"/></TextLine><TextLine><String CONTENT="flower" SUBS_TYPE="HypPart2"/>
+          <String CONTENT="bloomed."/></TextLine></TextBlock></alto>`);
+      if (alto.text !== 'First.\n\nA sun-\nflower bloomed.' || alto.sourceLines.join() !== '3' ||
+          alto.words.join() !== 'sunflower') {
+        throw new Error('ALTO parsing lost a word or its original line number.');
+      }
+
+      result.textContent = 'Passed the editor tests.';
+    } catch (error) {
+      result.textContent = error.message;
+      throw error;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+rule	pass	default	required	policy	requires	audit	description
+P_BLANK	paragraphs	TRUE	FALSE	blank or both paragraphs		P_BLANK	Separate paragraphs at a blank physical line.
+P_INDENT	paragraphs	FALSE	FALSE	indent or both paragraphs		P_INDENT	Start a paragraph at a sufficiently indented line.
+P_INDENT_CASE	paragraphs	FALSE	FALSE	indent or both paragraphs		P_INDENT_CASE	Apply the case and preceding-punctuation gate to an indentation candidate.
+P_HANGING	paragraphs	FALSE	FALSE	indent or both paragraphs		P_HANGING	In a hanging-indent document, start a paragraph at each line that returns to the baseline.
+P_PAGE_GAP	paragraphs	FALSE	FALSE	indent paragraphs		P_PAGE_GAP	Treat a blank or form-feed gap as page layout within a paragraph.
+P_INDENT_CHANGE	paragraphs	TRUE	FALSE	standard		P_INDENT_CHANGE	Start a paragraph where indentation departs from the paragraph's second line.
+P_PREFIX	paragraphs	FALSE	FALSE	prefix		P_PREFIX	Start a paragraph where lines gain or lose the stripped prefix, such as an email quotation mark.
+P_SIGNATURE	paragraphs	FALSE	FALSE	flowed		P_SIGNATURE	In format=flowed text, keep the signature separator (dash, dash, space) on a line of its own.
+P_QUOTE_DEPTH	paragraphs	FALSE	FALSE	flowed		P_QUOTE_DEPTH	In format=flowed text, start a paragraph where the quote depth changes.
+P_FLOWED	paragraphs	FALSE	FALSE	flowed		P_FLOWED	In format=flowed text, start a paragraph after each fixed line, which has no trailing space.
+H_ALTO	hyphens	TRUE	FALSE	standard		H_ALTO	Settle a wrap with the complete word recorded in ALTO OCR metadata (SUBS_CONTENT).
+H_NUMBER_RANGE	hyphens	TRUE	FALSE	standard		H_NUMBER_RANGE	Keep the hyphen or en dash inside a numeric range.
+H_DASH	hyphens	TRUE	FALSE	standard		H_DASH	Leave a space after an en or em dash at a physical wrap.
+H_BEFORE_PUNCT	hyphens	TRUE	FALSE	standard		H_BEFORE_PUNCT	Keep a wrap hyphen and attach the punctuation that follows, as in pre-, peri- and post-war.
+H_NONLEXICAL	hyphens	TRUE	FALSE	standard		H_NONLEXICAL	Leave a space when a wrap hyphen lacks alphabetic fragments.
+H_SOFT	hyphens	TRUE	FALSE	standard		H_SOFT	Remove a discretionary soft hyphen before joining the fragments.
+H_NONBREAKING	hyphens	TRUE	FALSE	standard		H_NONBREAKING	Keep a non-breaking hyphen and join the fragments.
+H_EXACT_ENTRY	hyphens	TRUE	FALSE	standard			Count a hyphenated spelling as known only if the dictionary lists it, not merely its parts.
+H_DIALECTS	hyphens	TRUE	FALSE	standard			Compare the spelling evidence with the other English dictionary and flag disagreement.
+H_SUSPENDED	hyphens	TRUE	FALSE	standard		H_SUSPENDED	Leave a space in a suspended compound such as first- and second-order.
+H_ATTESTED_JOIN	hyphens	TRUE	FALSE	standard		H_ATTESTED_JOIN	Use the joined spelling attested elsewhere in the input.
+H_ATTESTED_HYPHEN	hyphens	TRUE	FALSE	standard		H_ATTESTED_HYPHEN	Use the hyphenated spelling attested elsewhere in the input.
+H_BOTH_ATTESTED	hyphens	TRUE	FALSE	standard		H_BOTH_ATTESTED	Keep the hyphen when both spellings occur intact.
+H_BOTH_ATTESTED_PREFER_JOINED	hyphens	TRUE	FALSE	aggressive	H_BOTH_ATTESTED	H_BOTH_ATTESTED	Prefer the more frequent joined spelling when both occur intact.
+H_CAPITAL	hyphens	TRUE	FALSE	standard		H_CAPITAL	Keep the hyphen before a capitalised fragment.
+H_JOIN_ONLY	hyphens	TRUE	FALSE	standard		H_JOIN_ONLY	Remove the hyphen when only the joined spelling is recognised.
+H_JOIN_FRAGMENT	hyphens	TRUE	FALSE	aggressive		H_JOIN_FRAGMENT	Join a recognised word if at least one of its fragments is unrecognised.
+H_BOTH_VALID	hyphens	TRUE	FALSE	standard		H_BOTH_VALID	Keep the hyphen when the dictionary accepts both complete spellings.
+H_HYPHEN_VALID	hyphens	TRUE	FALSE	standard		H_HYPHEN_VALID	Keep a recognised hyphenated spelling.
+H_JOIN_UNKNOWN_HYPHEN	hyphens	TRUE	FALSE	standard		H_JOIN_UNKNOWN_HYPHEN	Keep the hyphen when the joined word is known and the hyphenated spelling is unclear.
+H_JOIN_UNKNOWN_HYPHEN_DROP	hyphens	TRUE	FALSE	aggressive	H_JOIN_UNKNOWN_HYPHEN	H_JOIN_UNKNOWN_HYPHEN	Use the recognised joined word when hyphenated evidence is unknown.
+H_COMPOUND	hyphens	TRUE	FALSE	standard		H_COMPOUND	Keep a potential compound made of two recognised words.
+H_PATTERN	hyphens	TRUE	FALSE	aggressive		H_PATTERN	Use a hyphenation-pattern break point as weak evidence for dehyphenation.
+H_SUFFIX	hyphens	TRUE	FALSE	aggressive		H_SUFFIX	Use a familiar suffix as weak evidence for dehyphenation.
+H_UNKNOWN	hyphens	TRUE	FALSE	standard		H_UNKNOWN	Fuse the physical lines with the hyphen when the spellings are inconclusive.
+H_ORPHAN	hyphens	TRUE	FALSE	standard		H_ORPHAN	Flag a paragraph-final hyphen with no continuation.
+J_FLOWED	joins	FALSE	FALSE	flowed		J_FLOWED	Join format=flowed soft breaks exactly, without word repairs; with DelSp, without a space.
+J_PUNCT	joins	TRUE	FALSE	standard		J_PUNCT	Join without a space beside certain brackets or punctuation.
+J_UNMARKED_WORD	joins	TRUE	FALSE	repair.unmarked		J_UNMARKED_WORD	Check whether a line break without a hyphen falls inside a word.
+J_UNMARKED_WORD_FUSE	joins	TRUE	FALSE	aggressive	J_UNMARKED_WORD	J_UNMARKED_WORD	Join a recognised word without a hyphen if the dictionary rejects a fragment.
+J_LIST_LINES	layout	TRUE	FALSE	standard		J_LIST_LINES	Keep each line of a short paragraph without terminal punctuation, such as a list, apart.
+J_JOHNFLUX	layout	TRUE	FALSE	audit or johnflux layout		J_JOHNFLUX	Flag a physical boundary suggested by indentation, punctuation or a quotation.
+J_JOHNFLUX_SPLIT	layout	FALSE	FALSE	johnflux layout	J_JOHNFLUX	J_JOHNFLUX	Turn a layout hint into an output line break.
+J_STRUCTURE	layout	TRUE	FALSE	standard		J_STRUCTURE	Flag likely tables, grammar, numbered headings or page footers.
+S_URL_EMAIL	sentences	TRUE	FALSE	standard		S_URL_EMAIL	Protect internal punctuation in URLs and email addresses.
+S_DOI	sentences	TRUE	FALSE	standard		S_DOI	Protect internal punctuation in a bare DOI.
+S_DECIMAL	sentences	TRUE	FALSE	standard		S_DECIMAL	Keep full stops inside decimal numbers and dotted versions.
+S_FOLLOWING_PUNCT	sentences	TRUE	FALSE	standard		S_FOLLOWING_PUNCT	Keep a candidate with immediately following punctuation.
+S_SEPARATED_CLOSER	sentences	TRUE	FALSE	standard		S_SEPARATED_CLOSER	Keep a full stop with a separated closing bracket.
+S_DOTTED_INITIAL	sentences	TRUE	FALSE	standard		S_DOTTED_INITIAL	Protect intermediate dots in contiguous initials.
+S_ABBREVIATION_INTERNAL	sentences	TRUE	FALSE	standard		S_ABBREVIATION_INTERNAL	Protect intermediate dots in known abbreviations.
+S_EMBEDDED_DOT	sentences	TRUE	FALSE	standard		S_EMBEDDED_DOT	Keep a full stop embedded in a token such as a filename.
+S_DOUBLE_SPACE	sentences	TRUE	FALSE	standard		S_DOUBLE_SPACE	End a sentence at two spaces after terminal punctuation when the input uses that convention.
+S_ORTHOGRAPHIC	sentences	TRUE	FALSE	aggressive			Treat a capital seen in lowercase elsewhere, never mid-sentence, as a likely sentence starter.
+S_DIALOGUE_TAG	sentences	TRUE	FALSE	standard		S_DIALOGUE_TAG	Keep a reporting tag with the quotation it follows.
+S_ELLIPSIS	sentences	TRUE	FALSE	standard		S_ELLIPSIS	Use a familiar sentence starter to decide a break after an ellipsis.
+S_ELLIPSIS_BEFORE_CAPITAL	sentences	TRUE	FALSE	aggressive	S_ELLIPSIS	S_ELLIPSIS	Allow a break after an ellipsis before a less familiar capitalised word.
+S_TITLE	sentences	TRUE	FALSE	standard		S_TITLE	Keep a title with the name it introduces.
+S_REFERENCE	sentences	TRUE	FALSE	standard		S_REFERENCE	Use the following token to distinguish a reference label from a sentence ending.
+S_CONNECTIVE	sentences	TRUE	FALSE	standard		S_CONNECTIVE	Keep a connective abbreviation with the words it introduces.
+S_SCIENTIFIC_ABBREVIATION	sentences	TRUE	FALSE	standard		S_SCIENTIFIC_ABBREVIATION	Keep a formula such as n. sp. across a line break.
+S_MONTH	sentences	TRUE	FALSE	standard		S_MONTH	Use dates, familiar starters and closers to interpret a month abbreviation.
+S_MONTH_BEFORE_CAPITAL	sentences	TRUE	FALSE	aggressive	S_MONTH	S_MONTH	Allow a break after a month form before a capital when date evidence is weak.
+S_DEGREE_END	sentences	TRUE	FALSE	aggressive		S_DEGREE_END	Recognise a possible sentence ending after a degree someone attained.
+S_INITIAL	sentences	TRUE	FALSE	standard		S_INITIAL	Distinguish a personal initial from a terminal letter by the following token.
+S_DOTTED	sentences	TRUE	FALSE	standard		S_DOTTED	Use the following token to decide whether a dotted acronym ends the sentence.
+S_ABBREVIATION	sentences	TRUE	FALSE	standard		S_ABBREVIATION	Use following context to decide whether a flexible abbreviation ends the sentence.
+S_LIST_LABEL	sentences	TRUE	FALSE	standard		S_LIST_LABEL	Keep a physical line's leading number with its list item.
+S_NUMBER_OR_LIST	sentences	TRUE	FALSE	standard		S_NUMBER_OR_LIST	Use the following token to distinguish a number from a sentence-ending marker.
+S_NUMBER_OR_LIST_WEAK	sentences	TRUE	FALSE	aggressive	S_NUMBER_OR_LIST	S_NUMBER_OR_LIST	Allow a break after a number before a follower that is not lowercase.
+S_LOWERCASE	sentences	TRUE	FALSE	standard		S_LOWERCASE	Keep a full stop before lowercase text and record the uncertain boundary.
+S_LOWERCASE_AT_WRAP	sentences	TRUE	FALSE	aggressive	S_LOWERCASE	S_LOWERCASE	Infer a lowercase sentence start from a physical wrap or a standalone i.
+S_MISSING_SPACE	sentences	TRUE	FALSE	standard		S_MISSING_SPACE	Infer a break after adjacent terminal punctuation and text.
+S_MISSING_SPACE_BEFORE_CAPITAL	sentences	TRUE	FALSE	aggressive	S_MISSING_SPACE	S_MISSING_SPACE	Infer a break after a full stop without a space before a capital.
+S_EXCLAMATION_QUESTION	sentences	TRUE	FALSE	standard		S_EXCLAMATION_QUESTION	Allow a question or exclamation mark to end a sentence before lowercase text.
+S_CAPITAL_END	sentences	TRUE	FALSE	standard		S_CAPITAL_END	Review a full stop after a word ending in consecutive capitals.
+S_NEXT_NUMBER	sentences	TRUE	FALSE	standard		S_NEXT_NUMBER	Review a full stop followed by a number.
+S_CLOSING_MARK	sentences	TRUE	FALSE	standard		S_CLOSING_MARK	Review a possible boundary beside a closing quotation mark or bracket.
+S_SHORT_WORD	sentences	TRUE	FALSE	standard		S_SHORT_WORD	Review a possible sentence ending after a short word.
+S_DEFAULT	sentences	TRUE	FALSE	standard		S_DEFAULT	Use a following capital as ordinary evidence of a sentence start.
+S_NEXT_NOT_CAPITAL	sentences	TRUE	FALSE	standard		S_NEXT_NOT_CAPITAL	Keep text together when the follower supplies no ordinary evidence of a start.
+S_CHKTEX_12	sentences	TRUE	FALSE	standard			Flag potentially non-terminal abbreviation or lowercase spacing.
+S_CHKTEX_13	sentences	TRUE	FALSE	standard			Flag a potentially terminal capital ending.
+S_PARENTHETICAL	sentences	TRUE	FALSE	standard		S_PARENTHETICAL	Keep a candidate within balanced brackets with the surrounding sentence.
+S_QUOTE_GROUP	sentences	FALSE	FALSE	group.quotes		S_QUOTE_GROUP	Keep the interior of a balanced quotation together when requested.
+S_PARAGRAPH_END	sentences	TRUE	TRUE	standard		S_PARAGRAPH_END	Close the paragraph and record its final source position.
+M_REVIEW_MARKERS	review	FALSE	FALSE	mark			Insert review labels after all decisions are complete.

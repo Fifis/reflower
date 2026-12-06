@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reflower</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Reflower (Устражопер)</h1>
+      <p id="status" role="status">Loading WebAssembly…</p>
+      <button id="load-test-data" type="button" disabled>Load test data</button>
+    </header>
+    <noscript><p>Enable JavaScript to run Reflower.</p></noscript>
+
+    <div class="editors">
+      <label class="editor">
+        Input
+        <textarea id="input" spellcheck="false" wrap="soft">At noon the clouds lifted over the harbour.
+A boat with an inter-
+national crew crossed the channel and turned
+towards the quay. The bells rang from the shore.
+
+By evening the boats had come in. We watched the
+last light fade behind the headland.</textarea>
+      </label>
+      <label class="editor">
+        Output
+        <textarea id="output" readonly spellcheck="false" wrap="soft"></textarea>
+      </label>
+    </div>
+
+    <fieldset class="settings" id="settings">
+      <legend>Options</legend>
+      <label class="aggressive-option"><input id="aggressive" type="checkbox" name="aggressive" checked>
+        Use weaker evidence for doubtful boundaries (aggressive)
+      </label>
+      <div class="processing-settings">
+        <fieldset>
+          <legend>Language</legend>
+          <label><input type="radio" name="language" value="UK" checked> British English</label>
+          <label><input type="radio" name="language" value="USA"> American English</label>
+        </fieldset>
+        <fieldset>
+          <legend>More processing options</legend>
+          <label><input type="checkbox" name="mark"> Mark ambiguous decisions</label>
+          <label><input type="checkbox" name="flowed"> Treat input as format=flowed</label>
+          <label><input type="checkbox" name="delsp" disabled> Delete trailing space in flowed lines</label>
+          <label><input type="checkbox" name="repair_unmarked" checked> Repair unmarked splits</label>
+          <label><input type="checkbox" name="group_quotes"> Group sentences within quotations</label>
+        </fieldset>
+      </div>
+    </fieldset>
+
+    <section class="rules" aria-labelledby="rule-heading" hidden>
+      <h2 id="rule-heading">Rule catalogue</h2>
+      <ol id="rules"></ol>
+    </section>
+  </main>
+</body>
+</html>

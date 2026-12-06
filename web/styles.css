@@ -1,0 +1,169 @@
+:root {
+  color-scheme: light;
+  background: #f7f8fa;
+  color: #242a33;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 1rem clamp(0.75rem, 2vw, 2rem) 2rem;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+#load-test-data {
+  margin-inline-start: auto;
+  font: inherit;
+}
+
+h1, h2, #status {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+
+#status {
+  color: #535e6e;
+  font-size: 0.875rem;
+}
+
+.editors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2%;
+  height: 80vh;
+  height: 80dvh;
+  min-height: 18rem;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  min-height: 0;
+  font-weight: 600;
+}
+
+textarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 1px solid #929caa;
+  border-radius: 0.25rem;
+  padding: 0.75rem;
+  background: #fff;
+  color: inherit;
+  font: 1rem/1.6 ui-monospace, "Liberation Mono", monospace;
+}
+
+textarea[readonly] {
+  background: #f1f3f6;
+}
+
+textarea:focus-visible, .rule:focus-visible {
+  outline: 2px solid #385986;
+  outline-offset: 2px;
+}
+
+.settings {
+  min-width: 0;
+  margin: 1rem 0 0;
+  border: 1px solid #b9c1cd;
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.processing-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+  margin-top: 0.5rem;
+  color: #535e6e;
+}
+
+.processing-settings fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.85rem;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+legend, h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.settings label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.settings input {
+  margin: 0;
+}
+
+.aggressive-option {
+  font-weight: 600;
+}
+
+.rules {
+  margin-top: 1rem;
+}
+
+#rules {
+  width: fit-content;
+  margin: 0.25rem 0 0;
+  padding-left: 1.5rem;
+}
+
+.rule {
+  position: relative;
+  width: fit-content;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+.rule-description {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 1;
+  visibility: hidden;
+  width: max-content;
+  max-width: min(25rem, 75vw);
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.65rem;
+  background: #242a33;
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+.rule:hover .rule-description,
+.rule:focus .rule-description {
+  visibility: visible;
+}
