@@ -1,11 +1,13 @@
 import { connectEditor, renderOcrReview } from './editor.js';
+import { createJournal } from './shared/journal.js';
 import { wasmReady } from './shared/wasm-ready.js';
 
-const status = document.getElementById('status');
+const log = createJournal(document.getElementById('log'));
 
 try {
   // Trunk's loader, appended to the page at build time, instantiates the compiled module; wait for its exports.
-  const { ReflowOptions, reflow_result, reflow_text, rule_metadata } = await wasmReady();
+  const { ReflowOptions, reflow_result, rule_metadata } = await wasmReady();
+  log(`Модуль WebAssembly загружен за ${performance.now().toFixed(0)} мс от открытия страницы.`);
 
   const settings = document.getElementById('settings');
   const maxEmptyLines = document.getElementById('max-empty-lines');
@@ -29,14 +31,13 @@ try {
     configuration.set_language(settings.querySelector('input[name="language"]:checked').value);
     const limit = maxEmptyLines.valueAsNumber;
     configuration.set_max_empty_lines(Number.isInteger(limit) ? Math.min(4294967295, Math.max(0, limit)) : 0);
-    if (!flags.get('extended').checked) {
-      return reflow_text(text, configuration);
-    }
-    // Keep diagnostic flags out of the copyable text. Ordinary, definite audit rows are unnecessary here.
+    // The detailed result adds the summary (paragraph, sentence, and decision counts, and decisions by rule, counted
+    // before the audit is filtered) to the same text that reflow_text returns. Keeping only the ambiguous audit rows
+    // keeps diagnostic flags out of the copyable text; they include the OCR notices, shown in extended mode.
     configuration.set_flag('ambiguous_only', true);
-    const result = JSON.parse(reflow_result(text, configuration, false));
-    renderOcrReview(review, result.audit);
-    return result.text.join('\n');
+    const result = JSON.parse(reflow_result(text, configuration, true));
+    if (flags.get('extended').checked) renderOcrReview(review, result.audit);
+    return { text: result.text.join('\n'), summary: result.summary, warnings: result.warnings };
   };
 
   connectEditor({
@@ -44,12 +45,13 @@ try {
     output: document.getElementById('output'),
     processButton: document.getElementById('process'),
     loadButton: document.getElementById('load-test-data'),
+    copyButton: document.getElementById('copy'),
     rules: document.getElementById('rules'),
-    status,
+    report: document.getElementById('report'),
     settings,
-  }, { reflow, rule_metadata });
+  }, { reflow, rule_metadata, log });
 } catch (error) {
-  // If the module cannot load, leave the input available and give the reader a clear status.
-  status.textContent = 'Reflower could not start.';
+  // If the module cannot load, leave the input available and say so in the journal.
+  log(`Не удалось запустить Устражёпер: ${error}`);
   console.error(error);
 }

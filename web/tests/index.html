@@ -11,9 +11,10 @@
     import { connectEditor, messages, readAlto, renderOcrReview } from '../editor.js';
 
     const result = document.getElementById('result');
+    const expect = (condition, message) => { if (!condition) throw new Error(message); };
     try {
       // Build an editor fixture with a small stand-in for the compiled Rust module. Like app.js, the stand-in reads
-      // its option from the settings controls at the moment of processing.
+      // its option from the settings controls at the moment of processing and returns text, summary, and warnings.
       const input = document.createElement('textarea');
       const output = document.createElement('textarea');
       const settings = document.createElement('fieldset');
@@ -25,26 +26,32 @@
       processButton.disabled = true;
       const loadButton = document.createElement('button');
       loadButton.disabled = true;
+      const copyButton = document.createElement('button');
+      copyButton.disabled = true;
       const rules = document.createElement('ol');
       const section = document.createElement('section');
       section.hidden = true;
       section.append(rules);
-      const status = document.createElement('p');
-      status.textContent = 'Loading…';
+      const report = document.createElement('div');
       input.value = 'A sample';
       const calls = [];
       const requests = [];
+      const journal = [];
+      const clipboard = [];
       let finishRequest;
       let failNextCall = false;
+      let failClipboard = false;
+      let clock = 0;
+      const summary = { paragraphs: 1, sentences: 2, decisions: 5, ambiguous: 1, by_rule: { second: 1, H_X: 3, first: 1 } };
 
-      connectEditor({ input, output, processButton, loadButton, rules, status, settings }, {
+      connectEditor({ input, output, processButton, loadButton, copyButton, rules, report, settings }, {
         reflow(text) {
           if (failNextCall) {
             failNextCall = false;
             throw new Error('Engine failure');
           }
           calls.push([text, aggressive.checked]);
-          return aggressive.checked ? text.toUpperCase() : text;
+          return { text: aggressive.checked ? text.toUpperCase() : text, summary, warnings: ['Engine <warning>'] };
         },
         rule_metadata() {
           return JSON.stringify([
@@ -52,86 +59,108 @@
             { id: 'second', description: 'Second description' },
           ]);
         },
+        log(message) { journal.push(message); },
         fetchData(path) {
           requests.push(path);
           return new Promise(resolve => { finishRequest = resolve; });
         },
+        async writeClipboard(text) {
+          if (failClipboard) throw new Error('Denied');
+          clipboard.push(text);
+        },
+        // Each reading advances half a millisecond, so every run takes 0.5 ms.
+        now() { clock += 0.5; return clock; },
       });
 
-      // Nothing is processed until the reader presses Process.
-      if (calls.length !== 0 || output.value !== '' || status.textContent !== '' || processButton.disabled) {
-        throw new Error('The editor processed text before Process was pressed, or did not enable the button.');
-      }
+      // Nothing is processed until the reader presses Process; the journal announces readiness.
+      expect(calls.length === 0 && output.value === '' && report.textContent === messages.placeholder &&
+             !processButton.disabled && copyButton.disabled && journal.at(-1) === messages.ready(2),
+             'The editor processed text before Process was pressed, or did not become ready.');
       processButton.click();
-      if (output.value !== 'A SAMPLE' || status.textContent !== '') throw new Error('Process did not run the sample.');
+      expect(output.value === 'A SAMPLE' && !copyButton.disabled, 'Process did not run the sample.');
 
-      // Editing the input or changing an option leaves the output untouched and marks it stale.
+      // The summary gives the counts, then the rules by decreasing count, equal counts in catalogue order, unknown
+      // rules last; each rule carries its catalogue description as a tooltip. Warnings and timing go to the journal.
+      const [counts, fired] = report.children;
+      expect(counts.textContent === messages.counts(summary, 8, '0.5'), 'The summary counts are wrong.');
+      expect(fired.textContent === 'Сработавшие правила: H_X ×3; first ×1; second ×1.' &&
+             fired.children[1].title === 'First <description>', 'The fired rules are wrong or unexplained.');
+      expect(journal.includes(messages.warning('Engine <warning>')) && journal.at(-1) === messages.processed(5, 1, '0.5'),
+             'The journal lacks the warning or the processing time.');
+
+      // Editing the input leaves the output untouched, marks it stale, and says so once.
       input.value = 'A new passage';
       input.dispatchEvent(new Event('input'));
-      if (output.value !== 'A SAMPLE' || calls.length !== 1 || status.textContent !== messages.stale) {
-        throw new Error('Editing the input updated the output or failed to mark it stale.');
-      }
-      aggressive.checked = false;
-      aggressive.dispatchEvent(new Event('change', { bubbles: true }));
-      if (output.value !== 'A SAMPLE' || calls.length !== 1 || status.textContent !== messages.stale) {
-        throw new Error('Changing an option updated the output or failed to mark it stale.');
-      }
+      input.dispatchEvent(new Event('input'));
+      expect(output.value === 'A SAMPLE' && calls.length === 1 && output.classList.contains('stale') &&
+             journal.filter(line => line === messages.stale).length === 1,
+             'Editing the input updated the output or failed to mark it stale exactly once.');
 
-      // Process reads the current text and options together.
+      // Process reads the current text and options together and clears the stale mark; changing an option afterwards
+      // marks the new result stale again.
+      aggressive.checked = false;
       processButton.click();
-      const expectedCalls = [['A sample', true], ['A new passage', false]];
-      if (output.value !== 'A new passage' || status.textContent !== '' ||
-          JSON.stringify(calls) !== JSON.stringify(expectedCalls)) {
-        throw new Error('Process did not use the current input and options.');
-      }
+      expect(output.value === 'A new passage' && !output.classList.contains('stale'), 'Process left the output stale.');
+      aggressive.checked = true;
+      aggressive.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(output.value === 'A new passage' && output.classList.contains('stale'),
+             'Changing an option updated the output or failed to mark it stale.');
+
+      // Ctrl+Enter in the input processes like the button.
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+      const expectedCalls = [['A sample', true], ['A new passage', false], ['A new passage', true]];
+      expect(output.value === 'A NEW PASSAGE' && JSON.stringify(calls) === JSON.stringify(expectedCalls),
+             'Ctrl+Enter or Process did not use the current input and options.');
+
+      // The copy button puts exactly the output text on the clipboard; a refusal is reported, not thrown.
+      copyButton.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(clipboard.join() === 'A NEW PASSAGE' && journal.at(-1) === messages.copied, 'Copying failed.');
+      failClipboard = true;
+      copyButton.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(journal.at(-1) === messages.copyFailed, 'A clipboard refusal was not reported.');
 
       // A processing error clears the output, keeps the input, and reports the failure.
       failNextCall = true;
       processButton.click();
-      if (output.value !== '' || input.value !== 'A new passage' || status.textContent !== messages.processingFailed) {
-        throw new Error('A processing error was not reported safely.');
-      }
+      expect(output.value === '' && input.value === 'A new passage' && copyButton.disabled &&
+             report.textContent === messages.processingFailed && journal.at(-1) === messages.processingFailed,
+             'A processing error was not reported safely.');
 
       // Verify execution order, safe text insertion, and keyboard access to each rule description.
       const [first, second] = rules.children;
-      if (section.hidden || rules.children.length !== 2 || first.firstChild.textContent !== 'First rule' ||
-          second.firstChild.textContent !== 'second') {
-        throw new Error('The rule list disagrees with the rule table.');
-      }
-      if (first.tabIndex !== 0 || first.getAttribute('aria-describedby') !== first.lastChild.id ||
-          first.lastChild.getAttribute('role') !== 'tooltip' || first.lastChild.textContent !== 'First <description>') {
-        throw new Error('The rule description is missing or inaccessible.');
-      }
+      expect(!section.hidden && rules.children.length === 2 && first.firstChild.textContent === 'First rule' &&
+             second.firstChild.textContent === 'second', 'The rule list disagrees with the rule table.');
+      expect(first.tabIndex === 0 && first.getAttribute('aria-describedby') === first.lastChild.id &&
+             first.lastChild.getAttribute('role') === 'tooltip' && first.lastChild.textContent === 'First <description>',
+             'The rule description is missing or inaccessible.');
 
       // Loading the test passage fills the input but does not process it; an earlier output is marked stale.
       processButton.click();
       loadButton.click();
-      if (requests.join() !== './static/test.txt' || !loadButton.disabled || input.value !== 'A new passage' ||
-          status.textContent !== messages.loadingTestData) {
-        throw new Error('The test data request did not start as expected.');
-      }
+      expect(requests.join() === './static/test.txt' && loadButton.disabled && input.value === 'A new passage' &&
+             journal.at(-1) === messages.loadingTestData, 'The test data request did not start as expected.');
       const callsBeforeLoad = calls.length;
       const passage = 'A wrapped\ntest passage.';
       finishRequest({ ok: true, text: async () => passage });
       await new Promise(resolve => setTimeout(resolve, 0));
-      if (input.value !== passage || output.value !== 'A new passage' || loadButton.disabled ||
-          calls.length !== callsBeforeLoad || status.textContent !== messages.stale) {
-        throw new Error('Loading test data processed the passage or failed to mark the output stale.');
-      }
+      expect(input.value === passage && output.value === 'A NEW PASSAGE' && !loadButton.disabled &&
+             calls.length === callsBeforeLoad && output.classList.contains('stale') &&
+             journal.includes(messages.testDataLoaded(passage.length)),
+             'Loading test data processed the passage or failed to mark the output stale.');
       processButton.click();
-      if (output.value !== passage || JSON.stringify(calls.at(-1)) !== JSON.stringify([passage, false])) {
-        throw new Error('The loaded test passage was not processed with the current options.');
-      }
+      expect(output.value === passage.toUpperCase() && JSON.stringify(calls.at(-1)) === JSON.stringify([passage, true]),
+             'The loaded test passage was not processed with the current options.');
 
       // An HTTP error leaves both panes intact and lets the reader retry.
       const callCount = calls.length;
       loadButton.click();
       finishRequest({ ok: false, status: 404, text: async () => '<h1>Not found</h1>' });
       await new Promise(resolve => setTimeout(resolve, 0));
-      if (input.value !== passage || output.value !== passage || calls.length !== callCount || loadButton.disabled ||
-          status.textContent !== messages.testDataFailed) {
-        throw new Error('A failed test data request altered the editor or failed to report the error.');
-      }
+      expect(input.value === passage && output.value === passage.toUpperCase() && calls.length === callCount &&
+             !loadButton.disabled && journal.at(-1) === messages.testDataFailed,
+             'A failed test data request altered the editor or failed to report the error.');
 
       // ALTO namespaces are immaterial. A block separator counts towards the physical source line numbers.
       const alto = readAlto(`<alto xmlns="urn:alto:test"><TextBlock>
@@ -139,23 +168,20 @@
         <TextLine><String CONTENT="A"/><SP/><String CONTENT="sun" SUBS_TYPE="HypPart1" SUBS_CONTENT="sunflower"/>
           <HYP CONTENT="¬"/></TextLine><TextLine><String CONTENT="flower" SUBS_TYPE="HypPart2"/>
           <String CONTENT="bloomed."/></TextLine></TextBlock></alto>`);
-      if (alto.text !== 'First.\n\nA sun-\nflower bloomed.' || alto.sourceLines.join() !== '3' ||
-          alto.words.join() !== 'sunflower') {
-        throw new Error('ALTO parsing lost a word or its original line number.');
-      }
+      expect(alto.text === 'First.\n\nA sun-\nflower bloomed.' && alto.sourceLines.join() === '3' &&
+             alto.words.join() === 'sunflower', 'ALTO parsing lost a word or its original line number.');
 
       // Display only OCR review entries, and insert evidence as text even if it contains markup characters.
-      const review = document.createElement('details');
+      const review = document.createElement('section');
       review.append(document.createElement('ul'));
       renderOcrReview(review, [
         { kind: 'sentence', rule: 'S_DEFAULT', line: 2, column: 3, evidence: 'Ordinary split' },
         { kind: 'ocr', rule: 'O_CONFUSION', line: 4, column: 7, evidence: 'rnodern may be <modern>' },
       ]);
-      if (review.hidden || review.querySelector('ul').textContent !== 'Line 4, column 7 · rnodern may be <modern>') {
-        throw new Error('OCR review did not show the source-addressed hint.');
-      }
+      expect(!review.hidden && review.querySelector('ul').textContent === 'Строка 4, столбец 7 · rnodern may be <modern>',
+             'OCR review did not show the source-addressed hint.');
       renderOcrReview(review, []);
-      if (!review.hidden || review.querySelector('ul').hasChildNodes()) throw new Error('OCR review was not cleared.');
+      expect(review.hidden && !review.querySelector('ul').hasChildNodes(), 'OCR review was not cleared.');
 
       result.textContent = 'Passed the editor tests.';
     } catch (error) {

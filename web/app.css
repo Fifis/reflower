@@ -1,5 +1,6 @@
-/* Reflower (Устражёпер): application layout and the cerulean accent. The colours, fonts, and form controls come from
-   shared/triad.css, which the page loads first; this file holds only what is particular to the reflower. */
+/* Reflower (Устражёпер): the cerulean accent, the option groups, and the rule catalogue. The colours, fonts, form
+   controls, and the page skeleton (panes, Process, summary, options, journal) come from shared/triad.css, which the
+   page loads first; this file holds only what is particular to the reflower. */
 
 :root {
   --accent: #007ba7;        /* cerulean: 3.9 : 1 against --bg, for borders and focus rings */
@@ -7,31 +8,7 @@
   --on-accent: #ffffff;     /* 4.8 : 1 on --accent */
 }
 
-main {
-  padding: 1rem clamp(0.75rem, 2vw, 2rem) 2rem;
-}
-
-header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin-bottom: 0.75rem;
-}
-
-#load-test-data {
-  margin-inline-start: auto;
-}
-
-.actions {
-  margin-top: 0.75rem;
-}
-
-#process {
-  border: 1px solid var(--accent);
-  padding: 0.35rem 1.5rem;
-  background: var(--accent);
-  color: var(--on-accent);
+.aggressive-option {
   font-weight: 600;
 }
 
@@ -39,101 +16,20 @@ header {
   width: 7em;
 }
 
-#ocr-review {
-  margin-top: 1rem;
-}
-
-h1, h2, #status {
+/* The OCR notices sit in the summary, under the counts. */
+#ocr-review ul {
   margin: 0;
-}
-
-h1 {
-  font-size: 1.5rem;
-  font-weight: 650;
-}
-
-#status {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.editors {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2%;
-}
-
-.editor {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 0;
-  min-height: 0;
-  font-weight: 600;
-}
-
-/* Each text field is half the window high (--pane-height, shared by the triad); the labels sit above it. */
-textarea {
-  height: var(--pane-height);
-  width: 100%;
-  resize: none;
-  padding: 0.75rem;
-  font-size: 1rem;
-  font-weight: normal;
-  line-height: 1.6;
-}
-
-/* The read-only output sits on the page background, so that it reads as a result rather than a field to type in. */
-textarea[readonly] {
-  background: var(--bg);
-}
-
-.settings {
-  min-width: 0;
-  margin: 1rem 0 0;
-  padding: 0.5rem 0.75rem 0.75rem;
-}
-
-.processing-settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem 1.5rem;
-  margin-top: 0.5rem;
-  color: var(--muted);
-}
-
-.processing-settings fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem 0.85rem;
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-legend, h2 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.settings label {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-}
-
-.settings input {
-  margin: 0;
-}
-
-.aggressive-option {
-  font-weight: 600;
+  padding-left: 1.5rem;
 }
 
 .rules {
-  margin-top: 1rem;
+  margin-top: 0.75rem;
+}
+
+.rules h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 /* Fill three columns from top to bottom so the catalogue keeps its execution order. Narrow screens fall back to
@@ -176,9 +72,4 @@ legend, h2 {
 .rule:hover .rule-description,
 .rule:focus .rule-description {
   display: block;
-}
-
-/* The footer sits outside <main>, so it takes main's horizontal padding itself. */
-.app-footer {
-  margin-inline: clamp(0.75rem, 2vw, 2rem);
 }

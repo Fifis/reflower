@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en-GB">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reflower</title>
+  <title>Устражёпер — устранитель жёстких переносов</title>
   <!-- Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly and append its loader to the
        page; bundle the shared theme and the application stylesheet with content hashes; copy the scripts, the Apache
        settings, and the sample texts unchanged. `data-target-name` selects the library: the native evaluator binary
@@ -13,6 +13,7 @@
   <link data-trunk rel="css" href="app.css">
   <link data-trunk rel="copy-file" href="shared/.htaccess">
   <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
+  <link data-trunk rel="copy-file" href="shared/journal.js" data-target-path="shared">
   <link data-trunk rel="copy-file" href="app.js">
   <link data-trunk rel="copy-file" href="editor.js">
   <link data-trunk rel="copy-file" href="static/test.txt" data-target-path="static">
@@ -20,72 +21,101 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Reflower (Устражёпер)</h1>
-      <p id="status" role="status">Loading WebAssembly…</p>
-      <button id="load-test-data" type="button" disabled>Load test data</button>
-    </header>
-    <noscript><p>Enable JavaScript to run Reflower.</p></noscript>
+  <header class="app-header">
+    <h1>Устражёпер <small>устранитель жёстких переносов для английских текстов · всё обрабатывается в вашем браузере</small></h1>
+  </header>
+  <noscript><p>Для работы Устражёпера нужны JavaScript и WebAssembly.</p></noscript>
 
-    <div class="editors">
-      <label class="editor">
-        Input
-        <textarea id="input" spellcheck="false" wrap="soft">At noon the clouds lifted over the harbour.
+  <!-- The skeleton shared by the triad (shared/triad.css): two panes, Process, summary, options, journal. Icons are
+       drawn inline: two overlapping rectangles for copying, a triangle for running. The panes hold English text, the
+       interface is Russian; the rule catalogue and the engine's notices stay in English until localisation (C2). -->
+  <main class="workspace">
+    <section class="pane pane-input">
+      <div class="pane-header"><label for="input">Исходный текст</label>
+        <button id="load-test-data" type="button" disabled title="Вставить пробный текст">Пробный текст</button></div>
+      <textarea id="input" class="pane-text" lang="en" spellcheck="false" wrap="soft">At noon the clouds lifted over the harbour.
 A boat with an inter-
 national crew crossed the channel and turned
 towards the quay. The bells rang from the shore.
 
 By evening the boats had come in. We watched the
 last light fade behind the headland.</textarea>
-      </label>
-      <label class="editor">
-        Output
-        <textarea id="output" readonly spellcheck="false" wrap="soft"></textarea>
-      </label>
+      <!-- Only plain text is implemented; the other formats are announced and cannot be selected yet. -->
+      <fieldset class="formats">
+        <legend>Входной формат:</legend>
+        <label><input type="radio" name="input-format" value="plain" checked> простой текст</label>
+        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="markdown" disabled> Markdown</label>
+        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="latex" disabled> LaTeX</label>
+        <label class="planned" title="Планируется"><input type="radio" name="input-format" value="html" disabled> HTML</label>
+      </fieldset>
+    </section>
+    <section class="pane pane-output">
+      <div class="pane-header"><span>Результат</span>
+        <button id="copy" type="button" class="with-icon" disabled title="Скопировать весь результат как простой текст"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> Копировать</button></div>
+      <textarea id="output" class="pane-text" lang="en" readonly spellcheck="false" wrap="soft" aria-label="Результат"></textarea>
+      <fieldset class="formats">
+        <legend>Выходной формат:</legend>
+        <label><input type="radio" name="output-format" value="plain" checked> простой текст</label>
+        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="markdown" disabled> Markdown</label>
+        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="latex" disabled> LaTeX</label>
+        <label class="planned" title="Планируется"><input type="radio" name="output-format" value="html" disabled> HTML</label>
+      </fieldset>
+    </section>
+
+    <!-- The output changes only on Process (or Ctrl+Enter in the input); edits and option changes mark it stale. -->
+    <div class="actions">
+      <button id="process" type="button" class="process" disabled title="Ctrl+Enter в поле исходного текста"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg> Перекомпоновать</button>
     </div>
 
-    <fieldset class="settings" id="settings">
-      <legend>Options</legend>
-      <label class="aggressive-option"><input id="aggressive" type="checkbox" name="aggressive" checked>
-        Use weaker evidence for doubtful boundaries (aggressive)
-      </label>
-      <div class="processing-settings">
+    <!-- Summary of the last run: counts, the rules that decided, the time; then the OCR notices, if any. -->
+    <section class="summary" aria-label="Сводка">
+      <div id="report" aria-live="polite">Сводка появится после обработки.</div>
+      <section id="ocr-review" hidden>
+        <h3>Замечания OCR</h3>
+        <ul></ul>
+      </section>
+    </section>
+
+    <!-- Every option stays in view. The engine reads them only when Process is pressed. -->
+    <section class="options" aria-labelledby="options-heading">
+      <h2 id="options-heading">Параметры</h2>
+      <div id="settings" class="options-grid">
         <fieldset>
-          <legend>Language</legend>
-          <label><input type="radio" name="language" value="UK" checked> British English</label>
-          <label><input type="radio" name="language" value="USA"> American English</label>
+          <legend>Язык словаря</legend>
+          <label><input type="radio" name="language" value="UK" checked> британский английский</label>
+          <label><input type="radio" name="language" value="USA"> американский английский</label>
         </fieldset>
         <fieldset>
-          <legend>More processing options</legend>
-          <label><input type="checkbox" name="extended" checked> Extended reflow and OCR checks</label>
-          <label>Empty lines allowed inside a broken word
-            <input id="max-empty-lines" type="number" min="0" max="4294967295" step="1" value="0">
-          </label>
-          <label><input type="checkbox" name="mark"> Mark ambiguous decisions</label>
-          <label><input type="checkbox" name="flowed"> Treat input as format=flowed</label>
-          <label><input type="checkbox" name="delsp" disabled> Delete trailing space in flowed lines</label>
-          <label><input type="checkbox" name="repair_unmarked" checked> Repair unmarked splits</label>
-          <label><input type="checkbox" name="group_quotes"> Group sentences within quotations</label>
+          <legend>Обработка</legend>
+          <label class="aggressive-option"><input id="aggressive" type="checkbox" name="aggressive" checked>
+            Опираться на более слабые признаки в сомнительных случаях (агрессивный режим)</label>
+          <label><input type="checkbox" name="extended" checked> Расширенная перекомпоновка и проверки OCR</label>
+          <label><input type="checkbox" name="repair_unmarked" checked> Соединять слова, разорванные без дефиса</label>
+          <label><input type="checkbox" name="group_quotes"> Не делить на предложения текст внутри кавычек</label>
+          <label>Пустых строк внутри разорванного слова, не более
+            <input id="max-empty-lines" type="number" min="0" max="4294967295" step="1" value="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Пометки и format=flowed</legend>
+          <label><input type="checkbox" name="mark"> Отмечать неоднозначные решения в результате</label>
+          <label><input type="checkbox" name="flowed"> Исходный текст в формате format=flowed</label>
+          <label><input type="checkbox" name="delsp" disabled> Удалять пробел в конце строк flowed (DelSp)</label>
         </fieldset>
       </div>
-    </fieldset>
 
-    <!-- The output changes only when the reader presses Process; edits and option changes merely mark it stale. -->
-    <div class="actions">
-      <button id="process" type="button" disabled>Process</button>
-    </div>
+      <section class="rules" aria-labelledby="rule-heading" hidden>
+        <h3 id="rule-heading">Каталог правил</h3>
+        <ol id="rules"></ol>
+      </section>
+    </section>
 
-    <details id="ocr-review" hidden>
-      <summary>OCR review</summary>
-      <ul></ul>
-    </details>
-
-    <section class="rules" aria-labelledby="rule-heading" hidden>
-      <h2 id="rule-heading">Rule catalogue</h2>
-      <ol id="rules"></ol>
+    <section class="console" aria-labelledby="log-heading">
+      <h2 id="log-heading">Журнал</h2>
+      <pre id="log">Загрузка модуля WebAssembly…
+</pre>
     </section>
   </main>
+
   <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build. -->
   <footer class="app-footer" lang="ru">
     <span lang="en-GB">Un-hard-wrapper ‘Reflower’</span> (устранитель жёстких переносов «Устражёпер») ·

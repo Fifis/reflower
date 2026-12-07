@@ -1,31 +1,78 @@
+// The OCR notices of the last run, in the summary: one item per glyph confusion, false stop, running head, or column
+// layout, addressed by the source line and column. Evidence is inserted as text, never as markup.
 export function renderOcrReview(panel, audit) {
   const entries = document.createDocumentFragment();
   for (const row of audit) {
     if (row.kind !== 'ocr' && !['O_PAGE_HEAD', 'O_COLUMN_LAYOUT', 'S_OCR_STOP'].includes(row.rule)) continue;
     const item = document.createElement('li');
-    item.textContent = `Line ${row.line}, column ${row.column} · ${row.evidence}`;
+    item.textContent = messages.ocrNotice(row.line, row.column, row.evidence);
     entries.append(item);
   }
   panel.hidden = !entries.hasChildNodes();
   panel.querySelector('ul').replaceChildren(entries);
 }
 
-// Interface text is kept here, apart from the processing logic, so that it can be localised in one place.
+// Interface text is kept here, apart from the processing logic, so that it can be localised in one place. The rule
+// identifiers and the engine's own evidence and warnings remain English until the catalogue is localised.
 export const messages = {
-  loadingTestData: 'Loading test data…',
-  testDataFailed: 'Could not load test data.',
-  stale: 'The input or options have changed. Press Process to update the output.',
-  processingFailed: 'Processing failed. The input is unchanged.',
+  placeholder: 'Сводка появится после обработки.',
+  ready: count => `Устражёпер готов к работе: ${count} правил в каталоге.`,
+  loadingTestData: 'Загрузка пробного текста…',
+  testDataLoaded: characters => `Вставлен пробный текст (${characters} символов).`,
+  testDataFailed: 'Не удалось загрузить пробный текст.',
+  stale: 'Исходный текст или параметры изменились: результат устарел, нажмите «Перекомпоновать».',
+  processingFailed: 'Обработка не удалась; исходный текст не изменён.',
+  processed: (decisions, ambiguous, milliseconds) =>
+    `Перекомпоновано: ${decisions} решений, из них ${ambiguous} неоднозначных, за ${milliseconds} мс.`,
+  warning: text => `Предупреждение: ${text}`,
+  copied: 'Результат скопирован в буфер обмена как простой текст.',
+  copyFailed: 'Буфер обмена недоступен: страница должна открываться по HTTPS или с localhost.',
+  counts: (summary, characters, milliseconds) =>
+    `Абзацев: ${summary.paragraphs}. Предложений: ${summary.sentences}. Решений: ${summary.decisions}, ` +
+    `из них неоднозначных: ${summary.ambiguous}. Символов: ${characters}. Время: ${milliseconds} мс.`,
+  firedRules: 'Сработавшие правила: ',
+  noRules: 'Ни одно правило не сработало.',
+  ocrNotice: (line, column, evidence) => `Строка ${line}, столбец ${column} · ${evidence}`,
 };
 
-// Connect the editor controls. The output is computed only when the reader presses Process; `reflow` receives the
-// input text and reads every option from the settings controls itself.
+// Summary lines of one run: the counts, then the rules that decided, most frequent first. The counts come from the
+// engine's detailed result (`summary.by_rule`, counted before the audit is reduced to ambiguous rows). Each rule is a
+// separate span whose tooltip is its catalogue description; equal counts keep the catalogue order.
+export function renderSummary(panel, summary, catalogue, characters, milliseconds) {
+  const counts = document.createElement('p');
+  counts.textContent = messages.counts(summary, characters, milliseconds);
+
+  const order = new Map(catalogue.map((rule, index) => [rule.id, index]));
+  const fired = Object.entries(summary.by_rule ?? {})
+    .sort(([a, x], [b, y]) => y - x || (order.get(a) ?? order.size) - (order.get(b) ?? order.size));
+  const rules = document.createElement('p');
+  if (fired.length === 0) {
+    rules.textContent = messages.noRules;
+  } else {
+    rules.append(messages.firedRules);
+    fired.forEach(([id, count], index) => {
+      if (index > 0) rules.append('; ');
+      const name = document.createElement('span');
+      name.textContent = id;
+      name.title = catalogue[order.get(id)]?.description ?? '';
+      rules.append(name, ` ×${count}`);
+    });
+    rules.append('.');
+  }
+  panel.replaceChildren(counts, rules);
+}
+
+// Connect the editor controls. The output is computed only when the reader presses Process or Ctrl+Enter in the input;
+// `reflow` receives the input text, reads every option from the settings controls itself, and returns
+// `{ text, summary, warnings }`. `log` writes to the journal; it is given counts and timings, never the text.
 export function connectEditor(
-  { input, output, processButton, loadButton, rules, status, settings },
-  { reflow, rule_metadata, fetchData = fetch },
+  { input, output, processButton, loadButton, copyButton, rules, report, settings },
+  { reflow, rule_metadata, log, fetchData = fetch, writeClipboard = text => navigator.clipboard.writeText(text),
+    now = () => performance.now() },
 ) {
   // The Rust rule table supplies both the order and the explanatory text shown in the browser.
-  const ruleItems = JSON.parse(rule_metadata()).map(({ id, label, description }, index) => {
+  const catalogue = JSON.parse(rule_metadata());
+  const ruleItems = catalogue.map(({ id, label, description }, index) => {
     const item = document.createElement('li');
     item.className = 'rule';
     item.tabIndex = 0;
@@ -45,44 +92,73 @@ export function connectEditor(
 
   // Process on request only. A processing error clears the output, so that a stale result cannot be mistaken for
   // the reconstruction of the current input, and leaves the input untouched.
-  processButton.addEventListener('click', () => {
+  const process = () => {
+    const text = input.value;
     try {
-      output.value = reflow(input.value);
-      status.textContent = '';
+      const started = now();
+      const outcome = reflow(text);
+      const milliseconds = (now() - started).toFixed(1);
+      output.value = outcome.text;
+      renderSummary(report, outcome.summary, catalogue, Array.from(text).length, milliseconds);
+      for (const warning of outcome.warnings) log(messages.warning(warning));
+      log(messages.processed(outcome.summary.decisions, outcome.summary.ambiguous, milliseconds));
     } catch (error) {
       output.value = '';
-      status.textContent = messages.processingFailed;
+      report.textContent = messages.processingFailed;
+      log(messages.processingFailed);
       console.error(error);
+    }
+    output.classList.remove('stale');
+    copyButton.disabled = output.value === '';
+  };
+  processButton.addEventListener('click', process);
+  input.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      if (!processButton.disabled) process();
     }
   });
 
-  // Edits and option changes never recompute the output; they only warn that an existing result is out of date.
+  // Edits and option changes never recompute the output; they dim an existing result and say so once in the journal.
   const markStale = () => {
-    if (output.value !== '') status.textContent = messages.stale;
+    if (output.value === '' || output.classList.contains('stale')) return;
+    output.classList.add('stale');
+    log(messages.stale);
   };
   input.addEventListener('input', markStale);
   settings.addEventListener('change', markStale);
-  status.textContent = '';
+
+  // The whole result as plain text: the output field holds no markup, so its value is exactly what is copied.
+  copyButton.addEventListener('click', async () => {
+    try {
+      await writeClipboard(output.value);
+      log(messages.copied);
+    } catch {
+      log(messages.copyFailed);
+    }
+  });
 
   // Replace the input with the test passage and announce it through the ordinary input event, so that any earlier
   // output is marked stale. The reader then presses Process with the options currently selected.
   loadButton.addEventListener('click', async () => {
     loadButton.disabled = true;
-    status.textContent = messages.loadingTestData;
+    log(messages.loadingTestData);
     try {
       const response = await fetchData('./static/test.txt');
       if (!response.ok) throw new Error(`Test data request failed with HTTP ${response.status}.`);
       input.value = await response.text();
-      status.textContent = '';
+      log(messages.testDataLoaded(Array.from(input.value).length));
       input.dispatchEvent(new Event('input', { bubbles: true }));
     } catch {
-      status.textContent = messages.testDataFailed;
+      log(messages.testDataFailed);
     } finally {
       loadButton.disabled = false;
     }
   });
+  report.textContent = messages.placeholder;
   loadButton.disabled = false;
   processButton.disabled = false;
+  log(messages.ready(catalogue.length));
 }
 
 // ALTO records physical lines in XML document order. Use the complete spelling carried by the final HypPart1.
