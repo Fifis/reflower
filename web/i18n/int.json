@@ -1,0 +1,5 @@
+{
+"title": "Reflower — remove hard line breaks from texts in any language",
+"description": "Joins lines broken by hard wraps, restores paragraphs, and puts one sentence per line, in any language. Without a dictionary, hyphens at line ends are kept rather than guessed. Runs in your browser.",
+"tagline": "removes hard line breaks from texts in any language"
+}

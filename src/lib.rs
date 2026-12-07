@@ -23,7 +23,7 @@ pub use audit::AuditRow;
 #[cfg(not(target_arch = "wasm32"))]
 pub use corpora::{CorpusInput, CorpusSummary, test_corpora};
 pub use hardwrap::{HardWrapOptions, HardWrapped, HyphenKind, WrappedHyphen, hard_wrap};
-pub use lexicon::{Dictionary, Lexicon, SpellingAnalysis, SpellingEvidence, WordList};
+pub use lexicon::{Dictionary, Lexicon, NoDictionary, SpellingAnalysis, SpellingEvidence, WordList};
 pub use petals::{RuleInfo, all_rules};
 pub use profile::{WrapProfile, wrap_profile};
 pub use sentences::{AbbreviationCandidate, Abbreviations, learn_abbreviations};

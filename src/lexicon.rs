@@ -56,6 +56,22 @@ impl Lexicon for WordList {
     }
 }
 
+/// No spelling evidence at all, for texts in a language without a bundled dictionary (the International page).
+/// Being unavailable, it is never consulted: visible hyphens are decided by layout and pattern evidence alone and
+/// marked as such (`H_UNKNOWN`, one warning per run), and unmarked splits are left as they stand. Paragraphs,
+/// sentences, and every other rule work as with a dictionary.
+pub struct NoDictionary;
+
+impl Lexicon for NoDictionary {
+    fn lookup(&self, _word: &str) -> Option<bool> {
+        None
+    }
+
+    fn available(&self) -> bool {
+        false
+    }
+}
+
 /// A witness for an accepted spelling under the supported Hunspell rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SpellingEvidence {

@@ -1,6 +1,7 @@
 use crate::{
-    AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, Options, ParagraphMode, ReflowOutput,
-    ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WordList, reflow_with_lexicon, reflow_with_options,
+    AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, NoDictionary, Options, ParagraphMode,
+    ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WordList, reflow_with_lexicon,
+    reflow_with_options,
 };
 use std::fmt::Write;
 use wasm_bindgen::prelude::*;
@@ -147,6 +148,11 @@ impl ReflowOptions {
 
     pub fn use_bundled_dictionary(&mut self) {
         self.dictionary = None;
+    }
+
+    /// Process without spelling evidence, for a language that has no dictionary here (see `NoDictionary`).
+    pub fn use_no_dictionary(&mut self) {
+        self.dictionary = Some(Box::new(NoDictionary));
     }
 
     pub fn set_alto(&mut self, source_lines: Vec<u32>, complete_words: Vec<String>) -> Result<(), JsValue> {
@@ -508,6 +514,24 @@ mod tests {
         assert_eq!(reflow_text(input, &configuration).unwrap(), "A florivorax bowed.");
         configuration.use_bundled_dictionary();
         assert_eq!(reflow_text(input, &configuration).unwrap(), "A florivo-rax bowed.");
+    }
+
+    /// Without a dictionary (the International page) only spelling evidence is lost: a visible hyphen is kept and
+    /// marked unknown with one warning, an unmarked split stays, and paragraphs and sentences are found as before.
+    #[test]
+    fn no_dictionary_keeps_layout_decisions_and_marks_hyphens_unknown() {
+        let mut configuration = ReflowOptions::new();
+        let input = "Der Sonnen-\nschein kam. Es war\nwarm.\n\nNeuer Absatz.";
+        configuration.use_no_dictionary();
+        let result = configuration.run(input).unwrap();
+        assert_eq!(result.output(), "Der Sonnen-schein kam.\nEs war warm.\n\nNeuer Absatz.");
+        let hyphen = result.audit.iter().find(|row| row.kind == "hyphen").unwrap();
+        assert_eq!((hyphen.id.as_str(), hyphen.rule, hyphen.choice), ("1:11:hyphen", "H_UNKNOWN", "retain"));
+        assert_eq!(result.warnings.len(), 1);
+        assert!(!result.summary.dictionary_loaded);
+        assert_eq!(reflow_text("They will set\ntle disputes.", &configuration).unwrap(), "They will set tle disputes.");
+        configuration.use_bundled_dictionary();
+        assert_eq!(reflow_text("They will set\ntle disputes.", &configuration).unwrap(), "They will settle disputes.");
     }
 
     #[test]

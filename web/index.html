@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{@locale}}">
+<html lang="{{@lang}}" data-locale="{{@locale}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
   {{@head}}
   <!-- This is the template of the language pages: after the build, tools/shared/localise.py (run by the build-stamp
        hook) writes reflower-<locale>.html from it, filling each placeholder from web/shared/i18n/ and web/i18n/, and
-       turns index.html into the neutral entry. See reconciler/UNIFY.md §5.2–5.3.
+       turns index.html into the International page. See reconciler/UNIFY.md §5.2–5.3.
        Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly and append its loader to the
        page; bundle the shared theme and the application stylesheet with content hashes; copy the scripts, the Apache
        settings, and the sample texts unchanged. `data-target-name` selects the library: the native evaluator binary
@@ -93,6 +93,7 @@ last light fade behind the headland.</textarea>
           <legend>{{options.language}}</legend>
           <label><input type="radio" name="language" value="UK" checked> {{language.uk}}</label>
           <label><input type="radio" name="language" value="USA"> {{language.usa}}</label>
+          <label><input type="radio" name="language" value="NONE"> {{language.none}}</label>
         </fieldset>
         <fieldset>
           <legend>{{options.processing}}</legend>

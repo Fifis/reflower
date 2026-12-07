@@ -17,6 +17,10 @@ try {
   const review = document.getElementById('ocr-review');
   const configuration = new ReflowOptions();
   const flags = new Map(Array.from(settings.querySelectorAll('input[type="checkbox"]'), input => [input.name, input]));
+  // The International page serves texts in any language, so it starts without an English dictionary.
+  if (document.documentElement.dataset.locale === 'int') {
+    settings.querySelector('input[name="language"][value="NONE"]').checked = true;
+  }
 
   // DelSp only applies to flowed text. Preserve the checkbox value if the reader switches back to flowed input.
   // This adjusts the controls immediately but leaves the output alone until the reader presses Process.
@@ -31,7 +35,14 @@ try {
     for (const [name, input] of flags) {
       configuration.set_flag(name, input.checked && !input.disabled);
     }
-    configuration.set_language(settings.querySelector('input[name="language"]:checked').value);
+    // «NONE» processes any language without spelling evidence; the others choose a bundled English dictionary.
+    const language = settings.querySelector('input[name="language"]:checked').value;
+    if (language === 'NONE') {
+      configuration.use_no_dictionary();
+    } else {
+      configuration.set_language(language);
+      configuration.use_bundled_dictionary();
+    }
     const limit = maxEmptyLines.valueAsNumber;
     configuration.set_max_empty_lines(Number.isInteger(limit) ? Math.min(4294967295, Math.max(0, limit)) : 0);
     // The detailed result adds the summary (paragraph, sentence, and decision counts, and decisions by rule, counted
