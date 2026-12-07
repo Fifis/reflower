@@ -9,10 +9,21 @@
   <pre id="result">Running…</pre>
   <script type="module">
     import { connectEditor, messages, readAlto, renderOcrReview } from '../editor.js';
+    import { setMessages } from '../shared/i18n.js';
 
     const result = document.getElementById('result');
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
     try {
+      // This page is not generated, so it has no embedded catalogue: load the Russian runtime messages (msg.* keys of
+      // the shared and the application catalogue) as localise.py would embed them.
+      const runtime = {};
+      for (const path of ['../shared/i18n/ru.json', '../i18n/ru.json']) {
+        for (const [key, value] of Object.entries(await (await fetch(path)).json())) {
+          if (key.startsWith('msg.')) runtime[key.slice('msg.'.length)] = value;
+        }
+      }
+      setMessages(runtime, 'ru');
+
       // Build an editor fixture with a small stand-in for the compiled Rust module. Like app.js, the stand-in reads
       // its option from the settings controls at the moment of processing and returns text, summary, and warnings.
       const input = document.createElement('textarea');
@@ -82,10 +93,12 @@
       // The summary gives the counts, then the rules by decreasing count, equal counts in catalogue order, unknown
       // rules last; each rule carries its catalogue description as a tooltip. Warnings and timing go to the journal.
       const [counts, fired] = report.children;
-      expect(counts.textContent === messages.counts(summary, 8, '0.5'), 'The summary counts are wrong.');
+      // Durations are numbers, written with the locale's decimal separator.
+      expect(counts.textContent === messages.counts(summary, 8, 0.5) && counts.textContent.includes('Время: 0,5 мс.'),
+             'The summary counts are wrong.');
       expect(fired.textContent === 'Сработавшие правила: H_X ×3; first ×1; second ×1.' &&
              fired.children[1].title === 'First <description>', 'The fired rules are wrong or unexplained.');
-      expect(journal.includes(messages.warning('Engine <warning>')) && journal.at(-1) === messages.processed(5, 1, '0.5'),
+      expect(journal.includes(messages.warning('Engine <warning>')) && journal.at(-1) === messages.processed(5, 1, 0.5),
              'The journal lacks the warning or the processing time.');
 
       // Editing the input leaves the output untouched, marks it stale, and says so once.

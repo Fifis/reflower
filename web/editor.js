@@ -1,3 +1,5 @@
+import { t } from './shared/i18n.js';
+
 // The OCR notices of the last run, in the summary: one item per glyph confusion, false stop, running head, or column
 // layout, addressed by the source line and column. Evidence is inserted as text, never as markup.
 export function renderOcrReview(panel, audit) {
@@ -12,27 +14,28 @@ export function renderOcrReview(panel, audit) {
   panel.querySelector('ul').replaceChildren(entries);
 }
 
-// Interface text is kept here, apart from the processing logic, so that it can be localised in one place. The rule
-// identifiers and the engine's own evidence and warnings remain English until the catalogue is localised.
+// Interface text, looked up in the page's own catalogue (web/shared/i18n/ and web/i18n/<locale>.json, keys msg.*,
+// embedded at build time), so that this module holds no language. The rule identifiers and the engine's own evidence
+// and warnings remain English in every interface language.
 export const messages = {
-  placeholder: 'Сводка появится после обработки.',
-  ready: count => `Устражёпер готов к работе: ${count} правил в каталоге.`,
-  loadingTestData: 'Загрузка пробного текста…',
-  testDataLoaded: characters => `Вставлен пробный текст (${characters} символов).`,
-  testDataFailed: 'Не удалось загрузить пробный текст.',
-  stale: 'Исходный текст или параметры изменились: результат устарел, нажмите «Перекомпоновать».',
-  processingFailed: 'Обработка не удалась; исходный текст не изменён.',
-  processed: (decisions, ambiguous, milliseconds) =>
-    `Перекомпоновано: ${decisions} решений, из них ${ambiguous} неоднозначных, за ${milliseconds} мс.`,
-  warning: text => `Предупреждение: ${text}`,
-  copied: 'Результат скопирован в буфер обмена как простой текст.',
-  copyFailed: 'Буфер обмена недоступен: страница должна открываться по HTTPS или с localhost.',
-  counts: (summary, characters, milliseconds) =>
-    `Абзацев: ${summary.paragraphs}. Предложений: ${summary.sentences}. Решений: ${summary.decisions}, ` +
-    `из них неоднозначных: ${summary.ambiguous}. Символов: ${characters}. Время: ${milliseconds} мс.`,
-  firedRules: 'Сработавшие правила: ',
-  noRules: 'Ни одно правило не сработало.',
-  ocrNotice: (line, column, evidence) => `Строка ${line}, столбец ${column} · ${evidence}`,
+  get placeholder() { return t('placeholder'); },
+  ready: count => t('ready', { count }),
+  get loadingTestData() { return t('loading-test-data'); },
+  testDataLoaded: characters => t('sample-loaded', { count: characters }),
+  get testDataFailed() { return t('sample-failed'); },
+  get stale() { return t('stale', { process: t('process') }); },
+  get processingFailed() { return t('processing-failed'); },
+  processed: (decisions, ambiguous, milliseconds) => t('processed', { decisions, ambiguous, milliseconds }),
+  warning: text => t('warning', { text }),
+  get copied() { return t('copied'); },
+  get copyFailed() { return t('copy-failed'); },
+  counts: (summary, characters, milliseconds) => t('counts', {
+    paragraphs: summary.paragraphs, sentences: summary.sentences, decisions: summary.decisions,
+    ambiguous: summary.ambiguous, characters, milliseconds,
+  }),
+  get firedRules() { return t('fired-rules'); },
+  get noRules() { return t('no-rules'); },
+  ocrNotice: (line, column, evidence) => t('ocr-notice', { line, column, evidence }),
 };
 
 // Summary lines of one run: the counts, then the rules that decided, most frequent first. The counts come from the
@@ -97,7 +100,8 @@ export function connectEditor(
     try {
       const started = now();
       const outcome = reflow(text);
-      const milliseconds = (now() - started).toFixed(1);
+      // A number, not a string, so that the message writes the decimal separator of the page's locale.
+      const milliseconds = Number((now() - started).toFixed(1));
       output.value = outcome.text;
       renderSummary(report, outcome.summary, catalogue, Array.from(text).length, milliseconds);
       for (const warning of outcome.warnings) log(messages.warning(warning));

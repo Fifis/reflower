@@ -1,13 +1,16 @@
 import { connectEditor, renderOcrReview } from './editor.js';
+import { connectLocaleLinks, t } from './shared/i18n.js';
 import { createJournal } from './shared/journal.js';
 import { wasmReady } from './shared/wasm-ready.js';
 
 const log = createJournal(document.getElementById('log'));
+// A text carried over from another language page replaces the sample before anything else happens.
+connectLocaleLinks(document.getElementById('input'));
 
 try {
   // Trunk's loader, appended to the page at build time, instantiates the compiled module; wait for its exports.
   const { ReflowOptions, reflow_result, rule_metadata } = await wasmReady();
-  log(`Модуль WebAssembly загружен за ${performance.now().toFixed(0)} мс от открытия страницы.`);
+  log(t('loaded', { milliseconds: Math.round(performance.now()) }));
 
   const settings = document.getElementById('settings');
   const maxEmptyLines = document.getElementById('max-empty-lines');
@@ -52,6 +55,6 @@ try {
   }, { reflow, rule_metadata, log });
 } catch (error) {
   // If the module cannot load, leave the input available and say so in the journal.
-  log(`Не удалось запустить Устражёпер: ${error}`);
+  log(t('start-failed', { error }));
   console.error(error);
 }
