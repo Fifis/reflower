@@ -1,0 +1,10 @@
+{
+  "packs": [
+    {"tag": "xx-TEST", "label": {"en": "Test language", "ru": "тестовый язык"}, "licence": "test fixture",
+     "dictionary": "xx-TEST/xx.dic", "affixes": "xx-TEST/xx.aff"},
+    {"tag": "xx-BROKEN", "label": {"en": "Missing files"}, "licence": "test fixture",
+     "dictionary": "xx-BROKEN/none.dic", "affixes": "xx-BROKEN/none.aff"},
+    {"tag": "xx-NOLICENCE", "dictionary": "a.dic", "affixes": "a.aff"},
+    {"tag": "en-GB", "licence": "x", "dictionary": "a.dic", "affixes": "a.aff"}
+  ]
+}

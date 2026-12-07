@@ -1,6 +1,6 @@
 {
-"title": "Reflower — remove hard line breaks from texts in any language",
+"title": "Reflower — online hard-line-break removal tool for any language",
 "description": "Joins lines broken by hard wraps, restores paragraphs, and puts one sentence per line, in any language. Without a dictionary, hyphens at line ends are kept rather than guessed. Runs in your browser.",
 "tagline": "removes hard line breaks from texts in any language",
-"about.2": "Its decisions follow explicit rules and the layout of the whole document. On this page no dictionary is used, so texts in any language can be processed; words divided by hyphenation at line ends then keep their hyphen. For English texts a British or American spelling dictionary can be chosen instead. Doubtful places can be marked for review; tables, program code, formulae, and aligned columns are left untouched."
+"about.2": "Its decisions follow explicit rules and the layout of the whole document. On this page no dictionary is used, so texts in any language can be processed; words divided by hyphenation at line ends then keep their hyphen. For English texts a British or American spelling dictionary can be chosen instead. Doubtful places can be marked for review; tables, programme code, formulæ, and aligned columns are left untouched."
 }

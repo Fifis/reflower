@@ -69,6 +69,7 @@ pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>
         .map(|(i, input_line)| {
             let mut raw = input_line.clone();
             let (mut depth, mut soft, mut signature, mut prefixed) = (0, false, false, false);
+            let (mut lead, mut hard) = (String::new(), false);
 
             // Read RFC 3676 signals before normalisation removes trailing soft-break spaces and quote markers.
             if options.flowed {
@@ -78,6 +79,15 @@ pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>
                 signature = content == "-- ";
                 soft = content.ends_with(' ') && !signature;
                 mask(&mut raw, 0, depth);
+            } else if options.markdown {
+                // Markdown: the quotation markers and indentation before the content form the lead, which the output
+                // repeats; they are masked like flowed markers, keeping the columns. Two trailing spaces are a hard
+                // line break, read before normalisation removes them.
+                let end = markdown_lead(&raw);
+                lead = raw[..end].to_owned();
+                depth = lead.matches('>').count();
+                hard = raw.ends_with("  ") && !raw.trim().is_empty();
+                mask(&mut raw, 0, end);
             } else if let Some(prefix) = &options.prefix {
                 let bare = prefix.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
                 if let Some((start, end)) = prefix_end(&raw, prefix, bare) {
@@ -88,12 +98,14 @@ pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>
 
             // Collapse whitespace runs, retaining the physical origin of each surviving space. Sentence rules use
             // this to distinguish a line-leading numeral from one following a word on the same physical line.
+            // In Markdown, the spaces inside a code span are literal and are copied one by one.
             let mut text = String::with_capacity(raw.len());
             let mut map = Vec::new();
             let mut gap = None;
+            let code = if options.markdown { code_span_interiors(&raw) } else { Vec::new() };
             for (column, ch) in raw.chars().enumerate() {
                 let source = Source { line: i + 1, column: column + 1 };
-                if whitespace(ch) {
+                if whitespace(ch) && !code.get(column).copied().unwrap_or(false) {
                     if !text.is_empty() {
                         gap.get_or_insert(source);
                     }
@@ -106,7 +118,8 @@ pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>
                 text.push(ch);
                 map.push(Some(source));
             }
-            Line { raw, text, map, prefixed, depth, soft, signature, literal: None, removed: false, heading: false }
+            let (literal, removed, heading) = (None, false, false);
+            Line { raw, text, map, prefixed, depth, soft, signature, literal, removed, heading, lead, hard }
         })
         .collect();
     (original, lines)
@@ -151,8 +164,90 @@ fn is_terminal(line: &str) -> bool {
 fn is_split(rule: &str) -> bool {
     matches!(
         rule,
-        "P_BLANK" | "P_INDENT" | "P_INDENT_CHANGE" | "P_HANGING" | "P_PREFIX" | "P_HEADING" | "P_PROTECTED_BLOCK"
+        "P_BLANK"
+            | "P_INDENT"
+            | "P_INDENT_CHANGE"
+            | "P_HANGING"
+            | "P_PREFIX"
+            | "P_HEADING"
+            | "P_PROTECTED_BLOCK"
+            | "P_MARKDOWN_BLOCK"
     ) || FLOWED_PETALS.contains(&rule)
+}
+
+/// The byte length of a Markdown line's lead: indentation, then quotation markers «>», each with the spaces after it.
+fn markdown_lead(line: &str) -> usize {
+    let mut end = line.len() - line.trim_start_matches([' ', '\t']).len();
+    while line[end..].starts_with('>') {
+        end += 1;
+        end += line[end..].len() - line[end..].trim_start_matches([' ', '\t']).len();
+    }
+    end
+}
+
+/// The width of a Markdown list marker and its space at the start of normalised text: 2 for «- », «* », «+ », 4 for
+/// «12. » or «12) », and 0 for anything else, «-5» or «*emphasis*» included.
+/// Markdown: which characters of a line, by character index, lie inside a code span opened and closed on that line.
+/// A run of backticks opens a span that the next run of the same length closes; a run without such a partner is
+/// literal text (CommonMark §6.1). A span continued on the next line is rejoined with one space, as Markdown renders
+/// its line break anyway.
+fn code_span_interiors(line: &str) -> Vec<bool> {
+    let characters: Vec<char> = line.chars().collect();
+    let mut inside = vec![false; characters.len()];
+    let run_at = |start: usize| characters[start..].iter().take_while(|&&ch| ch == '`').count();
+    let mut index = 0;
+    while index < characters.len() {
+        if characters[index] != '`' {
+            index += 1;
+            continue;
+        }
+        let opening = run_at(index);
+        let content = index + opening;
+        // Look for the next run of exactly the same length; longer or shorter runs belong to the content.
+        let mut search = content;
+        let mut closing = None;
+        while search < characters.len() {
+            if characters[search] != '`' {
+                search += 1;
+                continue;
+            }
+            let run = run_at(search);
+            if run == opening {
+                closing = Some(search);
+                break;
+            }
+            search += run;
+        }
+        match closing {
+            Some(close) => {
+                for flag in &mut inside[content..close] {
+                    *flag = true;
+                }
+                index = close + opening;
+            }
+            None => index = content,
+        }
+    }
+    inside
+}
+
+pub(crate) fn list_marker_width(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let digits = bytes.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    let marker = match (digits, bytes.get(digits)) {
+        (0, Some(b'-' | b'+' | b'*')) => 1,
+        (1..=9, Some(b'.' | b')')) => digits + 1,
+        _ => return 0,
+    };
+    if bytes.get(marker).is_none_or(|&byte| byte == b' ') { marker + 1 } else { 0 }
+}
+
+/// Whether a Markdown line starts a list item that may begin a new paragraph. A numbered item interrupts ordinary
+/// prose only when it is numbered 1 (as in CommonMark), so that «in\n1984. Then» stays one paragraph; within a list
+/// any number continues it.
+fn starts_list_item(text: &str, in_list: bool) -> bool {
+    let width = list_marker_width(text);
+    width > 0 && (in_list || !text.as_bytes()[0].is_ascii_digit() || text.starts_with("1.") || text.starts_with("1)"))
 }
 
 fn head(text: &str, count: usize) -> &str {
@@ -218,6 +313,9 @@ pub(crate) fn group(
     let signature = options.flowed && petals.has("P_SIGNATURE");
     let quote_depth = options.flowed && petals.has("P_QUOTE_DEPTH");
     let flowed = options.flowed && petals.has("P_FLOWED");
+    let markdown = options.markdown && petals.has("P_MARKDOWN_BLOCK");
+    // Markdown: whether the current paragraph is a list item, so that the next item may carry any number.
+    let mut in_list = list_marker_width(&lines[first].text) > 0;
     let mut rules = Vec::with_capacity(ids.len() - 1);
     let mut locked = Vec::with_capacity(ids.len() - 1);
     let mut blank_gaps = Vec::with_capacity(ids.len() - 1);
@@ -236,6 +334,13 @@ pub(crate) fn group(
             "P_PROTECTED_BLOCK"
         } else if blank && gap && !bridged {
             "P_BLANK"
+        } else if markdown
+            && (left.hard
+                || left.text.ends_with('\\')
+                || left.depth != right.depth
+                || starts_list_item(&right.text, in_list))
+        {
+            "P_MARKDOWN_BLOCK"
         } else if prefix && left.prefixed != right.prefixed {
             "P_PREFIX"
         } else if signature && (left.signature || right.signature) {
@@ -249,6 +354,9 @@ pub(crate) fn group(
         } else {
             ""
         };
+        if !rule.is_empty() {
+            in_list = list_marker_width(&right.text) > 0;
+        }
         rules.push(rule);
     }
 
@@ -355,6 +463,16 @@ pub(crate) fn group(
                     if heading { "A standalone title-like line" } else { "A boundary of protected source text" };
                 let choices = if heading { "keep" } else { "" };
                 (Decision::new("paragraph", rule, "split", choices, heading, reason), head(&right.text, 70).to_owned())
+            } else if rule == "P_MARKDOWN_BLOCK" {
+                let cause = if left.hard || left.text.ends_with('\\') {
+                    "a hard line break ends the previous line".to_owned()
+                } else if left.depth != right.depth {
+                    format!("quotation level previous={}, current={}", left.depth, right.depth)
+                } else {
+                    "a list item begins".to_owned()
+                };
+                let decision = Decision::new("paragraph", rule, "split", "keep", false, format!("Markdown: {cause}"));
+                (decision, head(&right.text, 70).to_owned())
             } else if FLOWED_PETALS.contains(&rule) {
                 let signature = if left.signature || right.signature { "; signature separator" } else { "" };
                 let ending = if left.soft { "flowed" } else { "fixed" };

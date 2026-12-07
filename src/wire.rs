@@ -32,6 +32,7 @@ impl ReflowOptions {
             "warn" => &mut self.options.warn,
             "flowed" => &mut self.options.flowed,
             "delsp" => &mut self.options.delsp,
+            "markdown" => &mut self.options.markdown,
             _ => return Err(js_error(format!("Unknown flag: {name}"))),
         };
         *target = value;
@@ -172,11 +173,21 @@ fn js_error(error: impl AsRef<str>) -> JsValue {
     JsValue::from_str(error.as_ref())
 }
 
+/// Read a dictionary language from the browser. The BCP 47 tags `en-GB` and `en-US` are the names at this boundary
+/// (UNIFY.md §5.1, step D1); plain `en` means British English, as on the language pages. The earlier `UK`, `GB`, `EN`,
+/// and `USA` remain accepted as aliases. Matching is exact: a lower-case `uk` would be Ukrainian, which has no bundled
+/// dictionary, so it is refused rather than read as British English.
 fn parse_language(language: &str) -> Result<Language, JsValue> {
+    language_from_tag(language)
+        .ok_or_else(|| js_error("Language must be en-GB or en-US (or the older UK, GB, EN, or USA)."))
+}
+
+/// The matching of `parse_language`, kept free of `JsValue` so that native tests can check what is refused.
+fn language_from_tag(language: &str) -> Option<Language> {
     match language {
-        "UK" | "GB" | "EN" => Ok(Language::Uk),
-        "USA" => Ok(Language::Usa),
-        _ => Err(js_error("Language must be UK, GB, EN, or USA.")),
+        "en-GB" | "en" | "UK" | "GB" | "EN" => Some(Language::Uk),
+        "en-US" | "USA" => Some(Language::Usa),
+        _ => None,
     }
 }
 
@@ -575,6 +586,92 @@ mod tests {
         assert_eq!(reflow_text("They will set\ntle disputes.", &configuration).unwrap(), "They will set tle disputes.");
         configuration.use_bundled_dictionary();
         assert_eq!(reflow_text("They will set\ntle disputes.", &configuration).unwrap(), "They will settle disputes.");
+    }
+
+    /// Markdown input: list items, a quotation, and a hard line break start paragraphs (`P_MARKDOWN_BLOCK`), a heading
+    /// and indented code are kept (`F_MARKDOWN_LITERAL`), and only prose is rejoined; blank lines appear only where the
+    /// source has them, quotation markers and indentation are repeated, and an item's sentences stay in the item.
+    /// Audit IDs keep source coordinates, the quotation's column counting its «> ». The same text as plain prose loses
+    /// that structure; an override joins an item back; contradictory options are refused.
+    #[test]
+    fn markdown_keeps_its_blocks_and_rejoins_its_prose() {
+        let input = "# Garden\n- Tulips open in\n  April. Roses follow.\n- Asters\nwait.\n> Lilies bloom\n> in June.\n\
+            Hard break  \nhere.\n\n    code  stays\n";
+        let mut configuration = ReflowOptions::new();
+        configuration.set_flag("markdown", true).unwrap();
+        let result = configuration.run(input).unwrap();
+        assert_eq!(
+            result.output(),
+            "# Garden\n- Tulips open in April.\n  Roses follow.\n- Asters wait.\n> Lilies bloom in June.\n\
+             Hard break  \nhere.\n\n    code  stays"
+        );
+        let rows: Vec<_> = result
+            .audit
+            .iter()
+            .filter(|row| matches!(row.rule, "P_MARKDOWN_BLOCK" | "F_MARKDOWN_LITERAL"))
+            .map(|row| (row.id.as_str(), row.line, row.column, row.rule, row.choice, row.ambiguous))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("1:1:literal", 1, 1, "F_MARKDOWN_LITERAL", "keep", false),
+                ("4:1:paragraph", 4, 1, "P_MARKDOWN_BLOCK", "split", false),
+                ("6:3:paragraph", 6, 3, "P_MARKDOWN_BLOCK", "split", false),
+                ("8:1:paragraph", 8, 1, "P_MARKDOWN_BLOCK", "split", false),
+                ("9:1:paragraph", 9, 1, "P_MARKDOWN_BLOCK", "split", false),
+                ("11:1:literal", 11, 1, "F_MARKDOWN_LITERAL", "keep", false),
+            ]
+        );
+        let quotation = result.audit.iter().find(|row| row.id == "6:3:paragraph").unwrap();
+        assert_eq!(quotation.evidence, "Markdown: quotation level previous=0, current=1");
+
+        // The reviewer may keep the second item with the first: the override joins them as prose, so its marker
+        // becomes ordinary text after a full stop and starts no sentence of its own.
+        configuration.options.overrides = vec![("4:1:paragraph".into(), "keep".into())];
+        let kept = configuration.run(input).unwrap().output().to_string();
+        assert!(kept.starts_with("# Garden\n- Tulips open in April.\n  Roses follow. - Asters wait.\n> "), "{kept}");
+        configuration.options.overrides.clear();
+
+        // Plain text, the default: the same source is reflowed as prose, without Markdown's structure.
+        configuration.set_flag("markdown", false).unwrap();
+        let plain = configuration.run(input).unwrap();
+        assert!(plain.audit.iter().all(|row| !row.rule.contains("MARKDOWN")));
+        assert!(plain.output().contains("> in June."), "{}", plain.output());
+
+        // Spaces inside a code span closed on its line are literal in Markdown; elsewhere, and in plain text, a run of
+        // spaces is one space. An unpaired backtick opens no span.
+        let spans = "Run `a  b` and ``c ` d  e``,\nnot `f  g\nor h  i.\n";
+        assert_eq!(configuration.run(spans).unwrap().output(), "Run `a b` and ``c ` d e``, not `f g or h i.");
+        configuration.set_flag("markdown", true).unwrap();
+        let code = configuration.run(spans).unwrap();
+        assert_eq!(code.output(), "Run `a  b` and ``c ` d  e``, not `f g or h i.");
+        configuration.set_flag("markdown", false).unwrap();
+
+        // Markdown carries its own quotation marks and paragraph rule.
+        configuration.set_flag("markdown", true).unwrap();
+        configuration.set_flag("flowed", true).unwrap();
+        assert!(configuration.run(input).unwrap_err().starts_with("Markdown handles its own quotation marks"));
+        configuration.set_flag("flowed", false).unwrap();
+        configuration.options.paragraphs = crate::ParagraphMode::Indent;
+        assert!(configuration.run(input).unwrap_err().starts_with("Markdown separates paragraphs by blank lines"));
+    }
+
+    /// The tags of step D1 and the older aliases choose the same bundled dictionary; a Ukrainian `uk` is refused.
+    #[test]
+    fn language_tags_and_their_aliases_choose_the_same_dictionary() {
+        for (tags, language) in [(["en-GB", "en", "UK", "GB", "EN"].as_slice(), Language::Uk),
+                                 (["en-US", "USA"].as_slice(), Language::Usa)] {
+            for tag in tags {
+                assert_eq!(language_from_tag(tag), Some(language), "{tag}");
+            }
+        }
+        for tag in ["uk", "en-gb", "fr", ""] {
+            assert_eq!(language_from_tag(tag), None, "{tag}");
+        }
+        let mut configuration = ReflowOptions::new();
+        configuration.set_language("en-US").unwrap();
+        assert_eq!(configuration.options.language, Language::Usa);
+        assert!(analyse_spelling("colorful", "en-US").unwrap().contains("\"language\":\"en_US\""));
     }
 
     #[test]

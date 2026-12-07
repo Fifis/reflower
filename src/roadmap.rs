@@ -31,6 +31,9 @@ pub(crate) fn prepare(
         if petals.has("F_LITERAL_BLOCK") {
             literal_blocks(original, lines, &mut notices);
         }
+        if options.markdown && petals.has("F_MARKDOWN_LITERAL") {
+            markdown_literals(original, lines, &mut notices);
+        }
         if petals.has("O_COLUMN_LAYOUT") {
             column_blocks(original, lines, options.tab_width, &mut notices);
         }
@@ -136,6 +139,80 @@ fn literal_blocks(original: &[String], lines: &mut [Line], out: &mut Vec<Notice>
         } else {
             i += 1;
         }
+    }
+}
+
+/// Markdown blocks that are not prose to rejoin (`F_MARKDOWN_LITERAL`), after the fences, tables, and front matter of
+/// `literal_blocks`: a heading «# …», a thematic break «***» or setext underline «===», a reference definition
+/// «[label]: address», an HTML block (from a line opening with a tag or comment to the next blank line), and indented
+/// code (lines indented by four columns after a blank line, outside a list, with the blank lines between them). Each
+/// pattern allows quotation markers before the construct. A list item's indented paragraph is not code: `in_list`
+/// follows whether the last block began with a list marker.
+fn markdown_literals(original: &[String], lines: &mut [Line], out: &mut Vec<Notice>) {
+    // Groups: none. `(?:>[ \t]?)*` admits quotation markers; `[ \t]{0,3}` the indentation CommonMark allows.
+    static HEADING: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[ \t]{0,3}(?:>[ \t]?)*[ \t]{0,3}#{1,6}(?:[ \t]|$)").unwrap());
+    static BREAK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^[ \t]{0,3}(?:>[ \t]?)*[ \t]{0,3}(?:(?:[-*_][ \t]*){3,}|=+[ \t]*|-+[ \t]*)$").unwrap()
+    });
+    static DEFINITION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[ \t]{0,3}(?:>[ \t]?)*[ \t]{0,3}\[[^\]]+\]:[ \t]*\S").unwrap());
+    static HTML: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^[ \t]{0,3}(?:>[ \t]?)*[ \t]{0,3}<(?:[A-Za-z][A-Za-z0-9-]*|/[A-Za-z]|!--)").unwrap()
+    });
+    static ITEM: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[ \t]*(?:>[ \t]?)*[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)").unwrap());
+    let blank = |i: usize| original[i].trim().is_empty();
+    let indented = |line: &str| line.starts_with('\t') || line.starts_with("    ");
+    let mut in_list = false;
+    let mut i = 0;
+    while i < original.len() {
+        let line = &original[i];
+        if lines[i].literal.is_some() || blank(i) {
+            i += 1;
+            continue;
+        }
+        let after_blank = i == 0 || blank(i - 1);
+        let block = if HEADING.is_match(line) {
+            Some((i + 1, "Markdown heading"))
+        } else if BREAK.is_match(line) {
+            Some((i + 1, "Markdown thematic break or heading underline"))
+        } else if DEFINITION.is_match(line) {
+            Some((i + 1, "Markdown reference definition"))
+        } else if after_blank && HTML.is_match(line) {
+            let end =
+                (i..original.len()).find(|&at| blank(at) || lines[at].literal.is_some()).unwrap_or(original.len());
+            Some((end, "Markdown HTML block"))
+        } else if after_blank && !in_list && indented(line) {
+            // Through the last indented line before a line that is neither indented nor blank.
+            let mut end = i + 1;
+            for at in i + 1..original.len() {
+                if lines[at].literal.is_some() || !(blank(at) || indented(&original[at])) {
+                    break;
+                }
+                if !blank(at) {
+                    end = at + 1;
+                }
+            }
+            Some((end, "Markdown indented code"))
+        } else {
+            None
+        };
+        let unindented = !line.starts_with([' ', '\t']);
+        if let Some((end, kind)) = block {
+            protect(i..end, "F_MARKDOWN_LITERAL", kind, original, lines, out);
+            in_list &= !unindented;
+            i = end;
+            continue;
+        }
+        // A list begins at a marker and lasts while blocks are indented or are further items; an unindented line
+        // after a blank line, or an unindented quotation, ends it (a lazy continuation line does not).
+        if ITEM.is_match(line) {
+            in_list = true;
+        } else if unindented && (after_blank || line.starts_with('>')) {
+            in_list = false;
+        }
+        i += 1;
     }
 }
 

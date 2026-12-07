@@ -10,6 +10,7 @@
   <script type="module">
     import { connectEditor, messages, readAlto, renderOcrReview } from '../editor.js';
     import { setMessages } from '../shared/i18n.js';
+    import { addPackChoices, listPacks, loadPack } from '../packs.js';
 
     const result = document.getElementById('result');
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
@@ -201,6 +202,28 @@
              'OCR review did not show the source-addressed hint.');
       renderOcrReview(review, []);
       expect(review.hidden && !review.querySelector('ul').hasChildNodes(), 'OCR review was not cleared.');
+
+      // Dictionary packs (D1): only well-formed entries with a licence are listed, and none may shadow a bundled
+      // dictionary; labels follow the page language with English as fallback; a pack is fetched once, and a failed
+      // fetch rejects without being remembered.
+      const packs = await listPacks('packs/');
+      expect(packs.map(pack => pack.tag).join() === 'xx-TEST,xx-BROKEN', 'Malformed pack entries were listed.');
+      const fieldset = document.createElement('fieldset');
+      addPackChoices(fieldset, packs, 'ru');
+      expect(fieldset.textContent === ' тестовый язык Missing files' &&
+             Array.from(fieldset.querySelectorAll('input'), choice => choice.value).join() === 'xx-TEST,xx-BROKEN',
+             'Pack choices were not labelled in the page language.');
+      const firstLoad = loadPack(packs[0]);
+      expect(firstLoad === loadPack(packs[0]), 'A pack was fetched twice.');
+      const contents = await firstLoad;
+      expect(contents.dictionary === '2\nSonnenschein\nwarm\n' && contents.affixes === 'SET UTF-8\n' &&
+             contents.hyphenation === null, 'Pack contents were not read.');
+      const broken = loadPack(packs[1]);
+      let failed = false;
+      await broken.catch(() => { failed = true; });
+      const retry = loadPack(packs[1]);
+      await retry.catch(() => {});
+      expect(failed && retry !== broken, 'A missing pack file did not fail, or its failure was remembered.');
 
       result.textContent = 'Passed the editor tests.';
     } catch (error) {

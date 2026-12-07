@@ -94,6 +94,10 @@ impl Petals {
                 "standard" => true,
                 "aggressive" => options.aggressive,
                 "extended" => options.extended,
+                // Markdown input: its blocks are explicit, so indentation heuristics give way to them (lib.rs).
+                "extended or markdown" => options.extended || options.markdown,
+                "not markdown" => !options.markdown,
+                "markdown" => options.markdown,
                 "extended aggressive" => options.extended && options.aggressive,
                 "blank or both paragraphs" => options.paragraphs != ParagraphMode::Indent,
                 "indent or both paragraphs" => options.paragraphs != ParagraphMode::Blank,

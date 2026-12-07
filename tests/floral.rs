@@ -99,6 +99,7 @@ const EXTENDED_PETALS_BY_SAMPLE: &[&str] = &[
     "S_FORMAT_MATH",
     "S_TEX_SPACE",
     "S_TEX_STOP",
+    "P_MARKDOWN_BLOCK F_MARKDOWN_LITERAL",
 ];
 
 // Keep spelling results deterministic. A few lexical petals need an entry or a second dialect in addition
@@ -145,6 +146,7 @@ fn configuration(focus: &str) -> (Options, SampleLexicon) {
         "H_ORPHAN" => options.mark = true,
         "J_JOHNFLUX" => options.layout = Layout::Johnflux,
         "S_QUOTE_GROUP" => options.group_quotes = true,
+        "P_MARKDOWN_BLOCK" => options.markdown = true,
         "H_MULTILINE" => options.max_empty_lines = 1,
         _ => {}
     }

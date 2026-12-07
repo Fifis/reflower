@@ -102,6 +102,9 @@ pub struct Options {
     pub prefix: Option<String>,
     pub flowed: bool,
     pub delsp: bool,
+    /// Read the input as Markdown: its blocks (list items, quotations, headings, code, tables) keep their structure
+    /// and only paragraphs and list items are rejoined (`P_MARKDOWN_BLOCK`, `F_MARKDOWN_LITERAL`).
+    pub markdown: bool,
     /// Complete ALTO words keyed by the one-based physical line containing the first fragment.
     pub alto: Vec<(usize, String)>,
     /// Optional Liang pattern file contents for the selected dialect.
@@ -135,6 +138,7 @@ impl Default for Options {
             prefix: None,
             flowed: false,
             delsp: false,
+            markdown: false,
             alto: Vec::new(),
             hyphenation: None,
         }
@@ -154,6 +158,12 @@ impl Options {
         }
         if self.delsp && !self.flowed {
             return Err("delsp applies only to format=flowed text: set flowed = TRUE.".into());
+        }
+        if self.markdown && (self.flowed || self.prefix.is_some()) {
+            return Err("Markdown handles its own quotation marks: use it without flowed or prefix.".into());
+        }
+        if self.markdown && self.paragraphs != ParagraphMode::Blank {
+            return Err("Markdown separates paragraphs by blank lines: use paragraphs = blank.".into());
         }
         if !self.indent_min.is_finite() || self.indent_min < 1.0 {
             return Err("indent.min must be a number of at least one visual column.".into());
@@ -185,6 +195,10 @@ pub(crate) struct Line {
     pub literal: Option<usize>,
     pub removed: bool,
     pub heading: bool,
+    /// Markdown: the quotation markers and indentation before the content, as in the source («> », «  »).
+    pub lead: String,
+    /// Markdown: the line ends in a hard line break of two or more spaces.
+    pub hard: bool,
 }
 
 /// A normalised paragraph and its source character map. Ends are exclusive Unicode character offsets.
@@ -355,6 +369,12 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
                 output.extend(
                     (previous + 1..group[0]).filter(|&line| !lines[line].removed).map(|line| original[line].clone()),
                 );
+            } else if options.markdown {
+                // Markdown: a blank line only where the source has one, so that a list stays tight, written as the
+                // source's gap line without trailing spaces, so that a bare «>» keeps a quotation open.
+                if let Some(gap) = (previous + 1..group[0]).find(|&line| !lines[line].removed) {
+                    output.push(original[gap].trim_end().to_owned());
+                }
             } else {
                 output.push(String::new());
             }
@@ -389,6 +409,19 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         {
             for line in &mut rendered {
                 line.insert_str(0, prefix);
+            }
+        }
+        if options.markdown {
+            // Every output line opens with the first source line's quotation markers and indentation; after a list
+            // item's first line the sentences are indented under its text, so that each stays in the item. A hard
+            // line break at the paragraph's end keeps its two spaces (a backslash break is part of the text).
+            let continuation = format!("{}{}", first.lead, " ".repeat(paragraphs::list_marker_width(&first.text)));
+            for (number, line) in rendered.iter_mut().enumerate() {
+                line.insert_str(0, if number == 0 { &first.lead } else { &continuation });
+            }
+            let last = &lines[*group.last().expect("nonempty paragraph")];
+            if last.hard && let Some(line) = rendered.last_mut() {
+                line.push_str("  ");
             }
         }
         if options.flowed {

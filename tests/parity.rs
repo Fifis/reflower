@@ -153,7 +153,9 @@ fn matches_the_reference_text_and_ordered_audit() {
 #[test]
 fn catalogue_resolves_passes_prerequisites_and_required_petals() {
     let rules = all_rules();
-    assert_eq!(rules.iter().filter(|rule| !rule.policy.starts_with("extended")).count(), 87);
+    // The R reference's rules: neither extended nor Markdown, both being additions of this implementation.
+    let reference = |rule: &&reflower::RuleInfo| !rule.policy.starts_with("extended") && rule.policy != "markdown";
+    assert_eq!(rules.iter().filter(reference).count(), 87);
     assert_eq!(rules.iter().filter(|rule| rule.required).map(|rule| rule.id).collect::<Vec<_>>(), ["S_PARAGRAPH_END"]);
     assert_eq!(rules.iter().find(|rule| rule.id == "S_ELLIPSIS_BEFORE_CAPITAL").unwrap().requires, "S_ELLIPSIS");
     let dictionary = WordList::new(Vec::<String>::new(), true, Some(false));
