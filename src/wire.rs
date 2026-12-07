@@ -1,7 +1,7 @@
 use crate::{
     AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, NoDictionary, Options, ParagraphMode,
-    ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WordList, reflow_with_lexicon,
-    reflow_with_options,
+    ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WarningCode, WordList,
+    reflow_with_lexicon, reflow_with_options,
 };
 use std::fmt::Write;
 use wasm_bindgen::prelude::*;
@@ -370,6 +370,34 @@ fn audit_json(out: &mut String, audit: &[AuditRow]) {
     out.push(']');
 }
 
+/// `[{"code":"…","params":{"name":value,…}},…]`, parallel to "warnings". A value of decimal digits only is a count
+/// and is written as a number, so that the page can choose its plural form; any other value is a string.
+fn warning_codes_json(out: &mut String, codes: &[WarningCode]) {
+    out.push('[');
+    for (index, warning) in codes.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"code\":");
+        string(out, warning.code);
+        out.push_str(",\"params\":{");
+        for (position, (name, value)) in warning.params.iter().enumerate() {
+            if position > 0 {
+                out.push(',');
+            }
+            string(out, name);
+            out.push(':');
+            if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+                out.push_str(value);
+            } else {
+                string(out, value);
+            }
+        }
+        out.push_str("}}");
+    }
+    out.push(']');
+}
+
 fn result_json(result: &ReflowOutput) -> String {
     if let ReflowOutput::Detailed(result) = result {
         return detailed_json(result);
@@ -378,6 +406,8 @@ fn result_json(result: &ReflowOutput) -> String {
     strings(&mut out, result.text());
     out.push_str(",\"warnings\":");
     strings(&mut out, result.warnings());
+    out.push_str(",\"warning_codes\":");
+    warning_codes_json(&mut out, result.warning_codes());
     out.push_str(",\"audit\":");
     audit_json(&mut out, result.audit());
     out.push('}');
@@ -393,6 +423,8 @@ pub fn detailed_json(result: &ReflowResult) -> String {
     strings(&mut out, &result.input);
     out.push_str(",\"warnings\":");
     strings(&mut out, &result.warnings);
+    out.push_str(",\"warning_codes\":");
+    warning_codes_json(&mut out, &result.warning_codes);
     out.push_str(",\"audit\":");
     audit_json(&mut out, &result.audit);
 
@@ -482,6 +514,14 @@ mod tests {
         assert!(compact.contains("\"text\":[\"The iris met Dr. Rose.\",\"\",\"Another bed bloomed.\"]"));
         assert!(compact.contains("\"id\":\"1:16:sentence\""));
         assert!(compact.contains("ambiguous decisions"));
+        // The warning's code and parameters accompany its English text, identically in both forms (C3).
+        let codes = |json: &str| {
+            let after = json.split_once(",\"warning_codes\":").unwrap().1;
+            after.split_once(",\"audit\":").unwrap().0.to_owned()
+        };
+        let expected = r#"[{"code":"audit.ambiguous","params":{"count":2,"rules":"P_INDENT_CHANGE: 1, S_TITLE: 1"}}]"#;
+        assert_eq!(codes(&compact), expected);
+        assert_eq!(codes(&compact), codes(&detailed));
         assert!(!compact.contains("\"summary\":"));
         assert!(detailed.contains("\"summary\":"));
         assert!(detailed.contains("\"input\":"));
@@ -528,6 +568,9 @@ mod tests {
         let hyphen = result.audit.iter().find(|row| row.kind == "hyphen").unwrap();
         assert_eq!((hyphen.id.as_str(), hyphen.rule, hyphen.choice), ("1:11:hyphen", "H_UNKNOWN", "retain"));
         assert_eq!(result.warnings.len(), 1);
+        assert_eq!(result.warning_codes, [WarningCode { code: "dictionary.unavailable", params: vec![] }]);
+        let json = reflow_result_json(input, &configuration, false).unwrap();
+        assert!(json.contains(",\"warning_codes\":[{\"code\":\"dictionary.unavailable\",\"params\":{}}],"));
         assert!(!result.summary.dictionary_loaded);
         assert_eq!(reflow_text("They will set\ntle disputes.", &configuration).unwrap(), "They will set tle disputes.");
         configuration.use_bundled_dictionary();

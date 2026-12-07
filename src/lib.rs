@@ -226,7 +226,22 @@ pub struct ReflowResult {
     pub input: Vec<String>,
     pub wrap_profile: WrapProfile,
     pub warnings: Vec<String>,
+    /// The code of each warning, in the same order (see `WarningCode`).
+    pub warning_codes: Vec<WarningCode>,
 }
+
+/// The stable identity of a warning and its parameters, so that an interface can word it in its own language; the
+/// English text in `warnings` is unchanged. Every code is listed in `WARNING_CODES`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WarningCode {
+    pub code: &'static str,
+    /// Names and values; a value of decimal digits only is a count, written to JSON as a number.
+    pub params: Vec<(&'static str, String)>,
+}
+
+/// Every warning code: `dictionary.unavailable` (no parameters) and `audit.ambiguous` (`count`, and `rules`, the
+/// commonest rules with their counts, as in the English text).
+pub const WARNING_CODES: [&str; 2] = ["dictionary.unavailable", "audit.ambiguous"];
 
 impl ReflowResult {
     pub fn output(&self) -> String {
@@ -237,7 +252,7 @@ impl ReflowResult {
 /// The compact form retains audit IDs and warnings alongside the output lines.
 #[derive(Debug)]
 pub enum ReflowOutput {
-    Plain { text: Vec<String>, audit: Vec<AuditRow>, warnings: Vec<String> },
+    Plain { text: Vec<String>, audit: Vec<AuditRow>, warnings: Vec<String>, warning_codes: Vec<WarningCode> },
     Detailed(Box<ReflowResult>),
 }
 
@@ -263,11 +278,19 @@ impl ReflowOutput {
         }
     }
 
+    pub fn warning_codes(&self) -> &[WarningCode] {
+        match self {
+            Self::Plain { warning_codes, .. } => warning_codes,
+            Self::Detailed(result) => &result.warning_codes,
+        }
+    }
+
     pub(crate) fn from_result(result: ReflowResult, details: bool) -> Self {
         if details {
             Self::Detailed(Box::new(result))
         } else {
-            Self::Plain { text: result.text, audit: result.audit, warnings: result.warnings }
+            let ReflowResult { text, audit, warnings, warning_codes, .. } = result;
+            Self::Plain { text, audit, warnings, warning_codes }
         }
     }
 }
@@ -412,8 +435,10 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         double_space: evidence.double_space,
     };
     let mut warnings = Vec::new();
+    let mut warning_codes = Vec::new();
     if joins.missing_lexicon() {
         warnings.push("No dictionary is available; lexical evidence at visible wrap hyphens is unknown.".into());
+        warning_codes.push(WarningCode { code: "dictionary.unavailable", params: Vec::new() });
     }
     if options.warn && ambiguous > 0 {
         let mut rank: Vec<_> = ambiguous_rules.into_iter().collect();
@@ -423,6 +448,8 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         let more = if rank.len() > 3 { ", ..." } else { "" };
         warnings
             .push(format!("reflow() made {ambiguous} ambiguous decision{plural} ({labels}{more}). Inspect the audit."));
+        let params = vec![("count", ambiguous.to_string()), ("rules", format!("{labels}{more}"))];
+        warning_codes.push(WarningCode { code: "audit.ambiguous", params });
     }
     if options.ambiguous_only {
         audit.retain(|row| row.ambiguous);
@@ -436,6 +463,7 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         input: original,
         wrap_profile,
         warnings,
+        warning_codes,
     })
 }
 

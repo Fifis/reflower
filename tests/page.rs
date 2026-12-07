@@ -120,6 +120,13 @@ fn the_four_catalogues_agree_and_the_template_has_every_generated_slot() {
     for slot in ["{{@lang}}", "{{@locale}}", "{{@head}}", "{{@locales}}", "{{@messages}}", "{{@analytics}}"] {
         assert_eq!(template.matches(slot).count(), 1, "the template must have {slot} once");
     }
+    // Every warning code of the engine (C3) is worded in every locale; the page falls back to English only for a gap.
+    for locale in LOCALES {
+        let table = catalogue(locale);
+        for code in reflower::WARNING_CODES {
+            assert!(table.contains_key(&format!("msg.warning.{code}")), "{locale} lacks msg.warning.{code}");
+        }
+    }
     // The International page (index.html) takes the English catalogue; an int.json may only override its keys.
     let english = catalogue("en");
     for path in ["web/shared/i18n/int.json", "web/i18n/int.json"] {
@@ -282,4 +289,79 @@ fn page_follows_the_shared_skeleton() {
     assert!(!options.contains("<details") && !options.contains("<select"), "the options hide behind a menu");
     assert!(!page.contains("<details") && !page.contains(r#"id="status""#), "a folding block or status line remains");
     assert!(slice(&page, r#"class="console""#, "</section>").contains("Журнал"), "the journal is not titled «Журнал»");
+}
+
+
+/// The generated pages carry what search engines and AI systems read (UNIFY §5.5, step C4). The test runs the page
+/// generator on the template, as the build hook does, into a temporary folder, and examines the five pages.
+#[test]
+fn generated_pages_carry_the_indexing_metadata() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let staging = std::env::temp_dir().join(format!("triad-pages-{}-{}", env!("CARGO_PKG_NAME"), std::process::id()));
+    fs::create_dir_all(&staging).unwrap();
+    fs::copy(root.join("web/index.html"), staging.join("index.html")).unwrap();
+    let status = std::process::Command::new("python3")
+        .arg("tools/shared/localise.py")
+        .current_dir(root)
+        .env("TRUNK_STAGING_DIR", &staging)
+        .env("TRUNK_PROFILE", "debug")
+        .status()
+        .expect("python3 builds the pages");
+    assert!(status.success(), "the page generator failed");
+
+    // (locale, file, address); the International page is index.html at the bare address.
+    let site = read("web/i18n/site.json");
+    let field = |name: &str| {
+        let value = site.split_once(&format!("\"{name}\": \"")).unwrap().1;
+        value.split_once('"').unwrap().0.to_owned()
+    };
+    let (slug, base) = (field("slug"), field("base"));
+    let mut pages: Vec<(&str, String, String)> = Vec::new();
+    for &locale in LOCALES {
+        pages.push((locale, format!("{slug}-{locale}.html"), format!("{base}{slug}-{locale}.html")));
+    }
+    pages.push(("int", "index.html".to_owned(), base.clone()));
+
+    let between = |html: &str, start: &str, end: &str| -> String {
+        let rest = html.split_once(start).unwrap_or_else(|| panic!("no {start}")).1;
+        rest.split_once(end).unwrap().0.to_owned()
+    };
+    let (mut titles, mut descriptions, mut alternate_set) = (Vec::new(), Vec::new(), None);
+    for (locale, file, address) in &pages {
+        let html = fs::read_to_string(staging.join(file)).unwrap();
+        let lang = if *locale == "int" { "en" } else { locale };
+        assert!(html.contains(&format!("<html lang=\"{lang}\" data-locale=\"{locale}\">")), "{file}: language");
+        assert!(html.contains(&format!("<link rel=\"canonical\" href=\"{address}\">")), "{file}: canonical");
+        assert!(html.contains(&format!("<meta property=\"og:url\" content=\"{address}\">")), "{file}: og:url");
+        // The same five absolute alternates on every page: four locales and x-default.
+        let alternates: Vec<&str> =
+            html.lines().map(str::trim).filter(|line| line.starts_with("<link rel=\"alternate\" hreflang=")).collect();
+        assert_eq!(alternates.len(), 5, "{file}: alternates");
+        assert!(alternates.iter().all(|line| line.contains("href=\"https://")), "{file}: relative alternate");
+        let set = alternates.join("\n");
+        assert_eq!(alternate_set.get_or_insert_with(|| set.clone()), &set, "{file}: other alternates");
+        // The application described for engines and AI systems, in the page's language and at its address.
+        let data = between(&html, "<script type=\"application/ld+json\">", "</script>");
+        let (url, language) = (format!(r#""url":"{address}""#), format!(r#""inLanguage":"{lang}""#));
+        let expected = [r#""@type":"WebApplication""#, url.as_str(), language.as_str()];
+        for part in expected {
+            assert!(data.contains(part), "{file}: JSON-LD lacks {part}");
+        }
+        assert!(data.starts_with('{') && data.ends_with('}'), "{file}: JSON-LD is no object");
+        assert!(html.contains("<section class=\"about\"") && html.contains("rel=\"icon\""), "{file}: about or icon");
+        for forbidden in ["noindex", "nofollow", "http-equiv=\"refresh\"", "{{"] {
+            assert!(!html.contains(forbidden), "{file}: contains {forbidden}");
+        }
+        if *locale != "int" {
+            titles.push(between(&html, "<title>", "</title>"));
+            descriptions.push(between(&html, "<meta name=\"description\" content=\"", "\""));
+        }
+    }
+    // The four language pages have distinct titles and descriptions; the International page may repeat English ones.
+    for list in [&mut titles, &mut descriptions] {
+        list.sort();
+        list.dedup();
+        assert_eq!(list.len(), LOCALES.len(), "titles or descriptions repeat: {list:?}");
+    }
+    fs::remove_dir_all(&staging).unwrap();
 }

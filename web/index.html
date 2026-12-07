@@ -10,12 +10,13 @@
        hook) writes reflower-<locale>.html from it, filling each placeholder from web/shared/i18n/ and web/i18n/, and
        turns index.html into the International page. See reconciler/UNIFY.md §5.2–5.3.
        Trunk directives (see Trunk.toml): compile the crate one level up to WebAssembly and append its loader to the
-       page; bundle the shared theme and the application stylesheet with content hashes; copy the scripts, the Apache
+       page; bundle the shared theme, the application stylesheet, and the favicon with content hashes; copy the scripts, the Apache
        settings, and the sample texts unchanged. `data-target-name` selects the library: the native evaluator binary
        also compiles for wasm32. wasm-opt runs at -O3 for speed until decision D7 (opt-level) is taken. -->
   <link data-trunk rel="rust" href="../Cargo.toml" data-target-name="reflower" data-wasm-opt="3">
   <link data-trunk rel="css" href="shared/triad.css">
   <link data-trunk rel="css" href="app.css">
+  <link data-trunk rel="icon" href="favicon.svg">
   <link data-trunk rel="copy-file" href="shared/.htaccess">
   <link data-trunk rel="copy-file" href="shared/wasm-ready.js" data-target-path="shared">
   <link data-trunk rel="copy-file" href="shared/journal.js" data-target-path="shared">
@@ -125,6 +126,27 @@ last light fade behind the headland.</textarea>
 </pre>
     </section>
   </main>
+
+  <!-- About the tool (UNIFY §5.5, decision D14): static text in the page's language for readers, search engines, and
+       AI systems, which read the served HTML without running scripts. The example keeps the language of the texts
+       the tool processes; its output is that of the current build with the default options. -->
+  <section class="about" aria-labelledby="about-heading">
+    <h2 id="about-heading">{{about.heading}}</h2>
+    <p>{{about.1}}</p>
+    <p>{{about.2}}</p>
+    <p>{{about.3}}</p>
+    <p>{{about.4}}</p>
+    <h3>{{example.heading}}</h3>
+    <div class="example">
+      <figure><figcaption>{{example.before}}</figcaption><pre lang="en">At noon the clouds lifted over the harbour.
+A boat with an inter-
+national crew crossed the channel and turned
+towards the quay. The bells rang from the shore.</pre></figure>
+      <figure><figcaption>{{example.after}}</figcaption><pre lang="en">At noon the clouds lifted over the harbour.
+A boat with an international crew crossed the channel and turned towards the quay.
+The bells rang from the shore.</pre></figure>
+    </div>
+  </section>
 
   <!-- Product, copyright, licence, and the build stamp that tools/shared/stamp-build.sh writes after each Trunk build.
        The product's two names stay in their own languages on every page. -->

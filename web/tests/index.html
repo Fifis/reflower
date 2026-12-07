@@ -100,6 +100,12 @@
              fired.children[1].title === 'First <description>', 'The fired rules are wrong or unexplained.');
       expect(journal.includes(messages.warning('Engine <warning>')) && journal.at(-1) === messages.processed(5, 1, 0.5),
              'The journal lacks the warning or the processing time.');
+      // A coded warning is worded by the catalogue, with its plural form; an unknown code keeps the engine's text.
+      expect(messages.warning('No dictionary', { code: 'dictionary.unavailable', params: {} }).includes('Словарь') &&
+             messages.warning('Two', { code: 'audit.ambiguous', params: { count: 2, rules: 'S_X: 2' } })
+               .includes('2 неоднозначных решения (S_X: 2)') &&
+             messages.warning('Engine text', { code: 'no.such.code', params: {} }).includes('Engine text'),
+             'A coded warning is not worded by the catalogue.');
 
       // Editing the input leaves the output untouched, marks it stale, and says so once.
       input.value = 'A new passage';

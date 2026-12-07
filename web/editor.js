@@ -16,7 +16,7 @@ export function renderOcrReview(panel, audit) {
 
 // Interface text, looked up in the page's own catalogue (web/shared/i18n/ and web/i18n/<locale>.json, keys msg.*,
 // embedded at build time), so that this module holds no language. The rule identifiers and the engine's own evidence
-// and warnings remain English in every interface language.
+// remain English in every interface language; so does a warning, unless its code (C3) has a catalogue entry.
 export const messages = {
   get placeholder() { return t('placeholder'); },
   ready: count => t('ready', { count }),
@@ -26,7 +26,13 @@ export const messages = {
   get stale() { return t('stale', { process: t('process') }); },
   get processingFailed() { return t('processing-failed'); },
   processed: (decisions, ambiguous, milliseconds) => t('processed', { decisions, ambiguous, milliseconds }),
-  warning: text => t('warning', { text }),
+  // A warning with a code (C3) is worded by the catalogue (msg.warning.<code>); without one, or with a code the
+  // catalogue lacks, the engine's English text is shown.
+  warning: (text, coded) => {
+    const key = coded ? `warning.${coded.code}` : null;
+    const worded = key ? t(key, coded.params) : key;
+    return t('warning', { text: worded && worded !== key ? worded : text });
+  },
   get copied() { return t('copied'); },
   get copyFailed() { return t('copy-failed'); },
   counts: (summary, characters, milliseconds) => t('counts', {
@@ -104,7 +110,7 @@ export function connectEditor(
       const milliseconds = Number((now() - started).toFixed(1));
       output.value = outcome.text;
       renderSummary(report, outcome.summary, catalogue, Array.from(text).length, milliseconds);
-      for (const warning of outcome.warnings) log(messages.warning(warning));
+      outcome.warnings.forEach((warning, index) => log(messages.warning(warning, outcome.warningCodes?.[index])));
       log(messages.processed(outcome.summary.decisions, outcome.summary.ambiguous, milliseconds));
     } catch (error) {
       output.value = '';

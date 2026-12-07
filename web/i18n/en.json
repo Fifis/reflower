@@ -28,8 +28,14 @@
 "msg.processing-failed": "Processing failed; the input is unchanged.",
 "msg.processed": "Reflowed in {milliseconds} ms; decisions: {decisions}, of which ambiguous: {ambiguous}.",
 "msg.warning": "Warning: {text}",
+"msg.warning.dictionary.unavailable": "No dictionary is in use: the spelling of words hyphenated at line ends cannot be checked.",
+"msg.warning.audit.ambiguous": {"one": "{count} ambiguous decision ({rules}); see the audit.", "other": "{count} ambiguous decisions ({rules}); see the audit."},
 "msg.counts": "Paragraphs: {paragraphs}. Sentences: {sentences}. Decisions: {decisions}, of which ambiguous: {ambiguous}. Characters: {characters}. Time: {milliseconds} ms.",
 "msg.fired-rules": "Rules applied: ",
 "msg.no-rules": "No rule applied.",
-"msg.ocr-notice": "Line {line}, column {column} · {evidence}"
+"msg.ocr-notice": "Line {line}, column {column} · {evidence}",
+"about.1": "Reflower tidies text copied from a PDF, an e-mail, OCR output, or an old text file, in which every line is broken at a fixed width. It restores the paragraphs, rejoins words divided by end-of-line hyphenation, and writes each sentence on a line of its own, with an empty line between paragraphs.",
+"about.2": "Its decisions follow explicit rules, weighing a British or American English spelling dictionary and the layout of the whole document. Doubtful places can be marked for review; tables, program code, formulae, and aligned columns are left untouched. English texts are supported at present.",
+"about.3": "All text is processed in your browser by WebAssembly and is never sent anywhere. The program is free software, distributed under the EUPL-1.2 licence.",
+"about.4": "Reflower is the first tool of a triad: it is followed by the typographer SchiK and by Yoprst, which restores the letter ё."
 }

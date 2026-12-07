@@ -28,8 +28,14 @@
 "msg.processing-failed": "Le traitement a échoué ; le texte source est inchangé.",
 "msg.processed": "Recomposé en {milliseconds} ms ; décisions : {decisions}, dont ambiguës : {ambiguous}.",
 "msg.warning": "Avertissement : {text}",
+"msg.warning.dictionary.unavailable": "Aucun dictionnaire n’est utilisé : l’orthographe des mots coupés en fin de ligne n’est pas vérifiée.",
+"msg.warning.audit.ambiguous": {"one": "{count} décision ambiguë ({rules}) ; voir l’audit.", "other": "{count} décisions ambiguës ({rules}) ; voir l’audit."},
 "msg.counts": "Paragraphes : {paragraphs}. Phrases : {sentences}. Décisions : {decisions}, dont ambiguës : {ambiguous}. Caractères : {characters}. Durée : {milliseconds} ms.",
 "msg.fired-rules": "Règles appliquées : ",
 "msg.no-rules": "Aucune règle ne s’est appliquée.",
-"msg.ocr-notice": "Ligne {line}, colonne {column} · {evidence}"
+"msg.ocr-notice": "Ligne {line}, colonne {column} · {evidence}",
+"about.1": "Reflower remet en ordre un texte copié depuis un PDF, un courriel, une reconnaissance OCR ou un ancien fichier texte, où chaque ligne est coupée à largeur fixe. Il reconstitue les paragraphes, recolle les mots coupés par la césure en fin de ligne et place chaque phrase sur sa propre ligne, avec une ligne vide entre les paragraphes.",
+"about.2": "Ses décisions suivent des règles explicites, appuyées sur un dictionnaire d’orthographe anglaise britannique ou américaine et sur la mise en page de l’ensemble du document. Les cas douteux peuvent être signalés pour vérification ; les tableaux, le code informatique, les formules et les colonnes alignées restent intacts. Pour l’instant, seuls les textes anglais sont pris en charge.",
+"about.3": "Tout le texte est traité dans votre navigateur grâce à WebAssembly et n’est envoyé nulle part. Le programme est un logiciel libre, distribué sous la licence EUPL-1.2.",
+"about.4": "Reflower est le premier outil d’une triade : viennent ensuite le correcteur typographique SchiK et Yoprst, qui rétablit la lettre ё."
 }

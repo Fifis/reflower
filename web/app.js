@@ -51,7 +51,8 @@ try {
     configuration.set_flag('ambiguous_only', true);
     const result = JSON.parse(reflow_result(text, configuration, true));
     if (flags.get('extended').checked) renderOcrReview(review, result.audit);
-    return { text: result.text.join('\n'), summary: result.summary, warnings: result.warnings };
+    return { text: result.text.join('\n'), summary: result.summary, warnings: result.warnings,
+             warningCodes: result.warning_codes };
   };
 
   connectEditor({
