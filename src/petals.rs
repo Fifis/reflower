@@ -1,3 +1,11 @@
+//! Rule policy: which petals (named rules of `data/rules.tsv`) are active for a given `Options`.
+//!
+//! `all_rules` parses the ordered catalogue once into `RuleInfo` (ID, pass, default, required, policy, prerequisite,
+//! audit label, description). `Petals::from_options` activates each rule whose policy the options satisfy (standard,
+//! aggressive, extended, paragraph mode, flowed, and so on), adds the prerequisites of included rules, applies
+//! `include` and `exclude` by rule ID or pass, and refuses to exclude a required rule. Every pass asks `Petals::has`
+//! before applying a rule; `wire` serialises the catalogue for the browser.
+
 use crate::{Layout, Options, ParagraphMode};
 use std::collections::HashSet;
 use std::sync::LazyLock;

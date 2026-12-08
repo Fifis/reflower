@@ -1,3 +1,10 @@
+//! Extended sentence structure: list markers, bibliography entries, technical spans, and equations.
+//!
+//! `Expanded::new` finds structure starts and protected ranges in one joined paragraph when the corresponding extended
+//! petals (such as `S_LIST_MARKER` and `S_BIBLIOGRAPHY`) are active. `sentences::segment` queries `starts`,
+//! `protection`, and `ends_equation`; `reference_heading` and `reference_entry` help `sentences::evidence` delimit
+//! reference lists, and `proper_name` supports name continuations.
+
 use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::LazyLock;

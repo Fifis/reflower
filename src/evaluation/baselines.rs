@@ -1,3 +1,10 @@
+//! Comparison baselines for the native evaluator.
+//!
+//! `evaluate_naive` scores a join that retains every printed hyphen, keeps a space at each join, and makes no
+//! discretionary splits. `evaluate_external` runs an installed ICU or trained NLTK Punkt splitter (`ExternalBaseline`)
+//! through a local Python interpreter on the same naively joined paragraphs, without downloading components. Both
+//! report through the `Evaluation` structures of the parent `evaluation` module.
+
 use super::{Evaluation, GoldDocument, Position, Predictions, Stage};
 use crate::{Language, Options, paragraphs};
 use std::ffi::OsStr;

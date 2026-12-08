@@ -1,3 +1,12 @@
+//! Reflower engine: options, results, and the orchestration of the reflow cascade.
+//!
+//! `run` prepares source lines and document evidence (`paragraphs::prepare`, `roadmap::prepare`), plans joins and
+//! paragraph grouping (`joins::WrapPlan`, `paragraphs::group`), collects sentence evidence (`sentences::evidence`),
+//! then joins (`joins::join`) and segments (`sentences::segment`) each group. Review markers are rendered only after
+//! the `audit` has recorded every decision. Entry points: `reflow_with_options`, `reflow_with_lexicon`, and
+//! `reflow_result`; `reflow` and `rule_metadata` serve the browser, and `wire` adds its typed options.
+//! ALTO, corpus, and evaluation facilities are compiled only for native targets.
+
 #[cfg(not(target_arch = "wasm32"))]
 mod alto;
 mod audit;

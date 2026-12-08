@@ -1,3 +1,12 @@
+//! Sentence evidence and the segmentation of each joined paragraph.
+//!
+//! `evidence` collects document-wide observations before segmentation: typewriter double spacing, the usual
+//! capitalisation of words, and the extent of reference lists. `segment` then decides each candidate terminal in a
+//! `Joined` text with the ordered `S_` rules, consulting abbreviation classes, protected spans, and list or
+//! bibliography structure, and records each split or keep in the audit. Submodules: `sentence_tokens` (character
+//! classes and candidates), `sentence_abbreviations` (abbreviation classes), `expanded` (extended structure), and
+//! `learn` (abbreviation suggestions).
+
 mod expanded;
 mod learn;
 mod sentence_abbreviations;

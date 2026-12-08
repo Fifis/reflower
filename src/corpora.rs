@@ -1,3 +1,9 @@
+//! Native-only corpus runner, modelled on R's `testCorpora()`.
+//!
+//! `test_corpora` reflows the three bundled corpora in `data/corpora` or caller-supplied `CorpusInput`s and returns a
+//! `CorpusSummary` (counts, timing, input checksum) for each; it can also write sentence files and audit CSVs.
+//! It uses only the public entry points of `lib.rs`.
+
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt::Write;

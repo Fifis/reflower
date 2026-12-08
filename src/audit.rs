@@ -1,3 +1,10 @@
+//! The decision audit: one source-addressed row for every paragraph, layout, hyphen, join, sentence, or OCR decision.
+//!
+//! A pass describes each decision as a `Decision` (kind, rule ID, choice, alternative, ambiguity, evidence), asks
+//! `Audit::resolve` whether a caller override replaces the choice, and then calls `Audit::record` with its one-based
+//! source line and column. `Audit::finish` rejects unused overrides and returns the `AuditRow`s in reading order.
+//! Which rules apply is decided by `petals`; this module only validates and stores outcomes.
+
 use crate::Source;
 use std::collections::{HashMap, HashSet};
 

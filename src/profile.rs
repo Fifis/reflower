@@ -1,3 +1,8 @@
+//! Descriptive wrap profile of the original input.
+//!
+//! `wrap_profile` measures the physical lines (counts, widths, quantiles, modal widths, line-end hyphens) into the
+//! `WrapProfile` reported with every `ReflowResult`. It makes no reflow decisions.
+
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 

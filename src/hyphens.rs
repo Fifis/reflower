@@ -1,3 +1,11 @@
+//! Hyphen decisions at a physical wrap: drop, retain, or space.
+//!
+//! `visible` applies the ordered `H_` rules to a printed wrap hyphen, using dictionary evidence from `lexicon`,
+//! spellings attested elsewhere in the input (counted by `joins::JoinEvidence`), and optional Liang patterns
+//! (`Hyphenation`). `alto` settles a wrap from ALTO metadata. The fragment and spelling helpers (`is_wrap_hyphen`,
+//! `is_dash`, `spelling_key`, `trailing_fragment`) are shared with `joins` and its `wraps` plan, which record the
+//! resulting decisions in the audit.
+
 use crate::case::lowercase_spelling;
 use crate::joins::JoinEvidence;
 use crate::lexicon::Lexicon;

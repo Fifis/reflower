@@ -1,3 +1,10 @@
+//! Repair plan for words, numbers, and URLs broken across physical lines.
+//!
+//! `WrapPlan::new` scans the prepared lines before paragraph grouping and records dictionary-supported multi-line
+//! repairs (`H_MULTILINE`, `J_MULTILINE`), bridging at most `Options::max_empty_lines` empty lines.
+//! `paragraphs::group` asks `bridges_blank` before splitting at a blank gap, and `joins::join` takes each planned
+//! `decision`. `structured` repairs a number or URL at a single wrap (`J_WRAP_NUMBER`, `J_WRAP_URL`).
+
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 

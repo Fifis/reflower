@@ -1,3 +1,9 @@
+//! Abbreviation suggestions learned from a document.
+//!
+//! `learn_abbreviations` proposes short forms repeatedly followed by a full stop and a lowercase word, ranked as
+//! `AbbreviationCandidate`s. It never alters a reflow: a caller reviews the suggestions and adds them to an
+//! `Abbreviations` class. `wire` exposes it to the browser.
+
 use std::{collections::HashMap, sync::LazyLock};
 
 use regex::Regex;

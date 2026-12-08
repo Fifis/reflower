@@ -1,3 +1,9 @@
+//! `reflower-evaluate`: the native command-line front end to `reflower::evaluation`.
+//!
+//! Reads a gold TSV (by default the bundled `data/evaluation.tsv`) and scores Reflower with extended rules, or the
+//! R-reference preset with `--reference`, against the naive baseline, petal ablations (`--exclude`), and optional ICU
+//! or Punkt baselines. On WebAssembly targets `main` is empty.
+
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 

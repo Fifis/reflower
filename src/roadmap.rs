@@ -1,3 +1,11 @@
+//! Document structure and OCR evidence around the main cascade; mostly extended rules.
+//!
+//! Before grouping, `prepare` protects literal layout (`F_LITERAL_BLOCK`) and column layouts (`O_COLUMN_LAYOUT`),
+//! omits running heads (`O_PAGE_HEAD`), marks headings (`P_HEADING`), and flags glyph confusions (`O_CONFUSION`),
+//! returning `Notice`s that `record` adds to the audit once paragraph groups are known. Within each group,
+//! `punctuation_controls` protects punctuation in inline maths, TeX spacing, and OCR stops, and `missing_terminals`
+//! infers an unpunctuated sentence boundary (`S_MISSING_TERMINAL`) for `sentences`.
+
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::LazyLock;

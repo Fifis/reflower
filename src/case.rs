@@ -1,3 +1,8 @@
+//! Character-by-character lowercase conversion, matching the R reference.
+//!
+//! `lowercase_char` and `lowercase_spelling` avoid Rust's contextual final sigma and dotted-I expansion, so that
+//! `hyphens`, `lexicon`, and `sentences` compare spellings exactly as the R implementation does.
+
 pub(crate) fn lowercase_char(ch: char) -> char {
     // R's lowercase conversion maps one character at a time. Rust's whole-string conversion
     // also applies contextual final sigma and expands the dotted capital I.

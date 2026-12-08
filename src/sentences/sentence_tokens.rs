@@ -1,3 +1,9 @@
+//! Character classes and candidate sentence terminals.
+//!
+//! `Text` indexes a joined paragraph by Unicode character. `classify`, `terminal`, `opener`, and `horizontal` define
+//! the character classes; `candidates` returns each run of terminal punctuation (`Run`) outside protected spans.
+//! Used only by `sentences` and its submodules.
+
 use std::sync::LazyLock;
 
 use regex::{Regex, RegexSet};

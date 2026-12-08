@@ -1,3 +1,9 @@
+//! Abbreviation classes and the full-stop rules that use them.
+//!
+//! `Abbreviations` holds the editable title, reference, connective, and flexible classes with their English defaults.
+//! `period` decides whether a full stop after a word ends a sentence, and `inside_known` detects a stop inside a known
+//! multi-part form; both serve `sentences::segment`.
+
 use std::sync::LazyLock;
 
 use regex::Regex;

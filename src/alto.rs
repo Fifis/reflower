@@ -1,3 +1,9 @@
+//! Native-only ALTO XML reader for OCR input.
+//!
+//! `read_alto` and `read_alto_file` return an `AltoInput`: the physical lines in document order and, for each word
+//! hyphenated across lines, its complete spelling (`SUBS_CONTENT`). A caller passes those spellings in `Options::alto`,
+//! where `hyphens::alto` applies them as rule `H_ALTO`. `lib.rs` excludes this module from WebAssembly builds.
+
 use std::fs;
 use std::path::Path;
 

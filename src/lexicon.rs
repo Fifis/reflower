@@ -1,3 +1,10 @@
+//! Spelling evidence for hyphen, join, and OCR decisions.
+//!
+//! The `Lexicon` trait distinguishes an accepted, a rejected, and an unknown spelling. `Dictionary` is a Hunspell
+//! recogniser over the bundled en_GB and en_US pairs in `data/` or supplied pairs; `WordList` is a fixed vocabulary.
+//! `Dictionary::analyse` explains a verdict as a `SpellingAnalysis`. `CachedLexicon` memoises queries for one reflow
+//! call. Consumers: `hyphens`, `joins`, and `roadmap` (glyph confusions); `wire` exposes the selection to the browser.
+
 use crate::Language;
 use crate::case::lowercase_spelling;
 use regex::Regex;

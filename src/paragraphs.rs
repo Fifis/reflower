@@ -1,3 +1,12 @@
+//! Physical-line preparation and paragraph grouping.
+//!
+//! `prepare` splits the input into physical lines and builds the `Line` records (text, source map, flowed quote depth,
+//! soft breaks, and signature) that every later pass reads. `group` partitions the lines into paragraph groups with the
+//! `P_` rules (blank lines, indentation, `fmt_margins` modes, flowed fixed lines), records each split or keep in the
+//! audit, and consults `joins::WrapPlan` before splitting at a blank gap inside a broken word. It also returns the
+//! indentation baseline and the lines that need a review marker. `indent`, `whitespace`, and `physical_lines` are
+//! shared helpers.
+
 use std::borrow::Cow;
 use std::sync::LazyLock;
 

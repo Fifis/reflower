@@ -1,3 +1,11 @@
+//! The browser boundary: typed options in, plain text or JSON out.
+//!
+//! `ReflowOptions` wraps `Options` and the selected `Lexicon` for wasm-bindgen, with one setter per control
+//! (`set_flag`, `set_language`, `set_paragraphs`, `set_fmt_margins`, and so on). `reflow_text`, `reflow_result`, and
+//! `reflow_detailed` run the engine and return the text or hand-escaped JSON with the text, audit, and warnings.
+//! `catalogue` serialises the rule catalogue for `rule_metadata`; `analyse_spelling` and `learn_abbreviations` expose
+//! `lexicon` and `sentences` helpers. No serialisation framework is used: this module owns all JSON escaping.
+
 use crate::{
     AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, NoDictionary, Options, ParagraphMode,
     ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WarningCode, WordList,

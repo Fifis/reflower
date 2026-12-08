@@ -1,3 +1,11 @@
+//! Joining the physical lines of one paragraph group into a single text.
+//!
+//! `JoinEvidence::new` gathers document-wide evidence once: intact spelling counts, ALTO words, hyphenation patterns,
+//! and the `WrapPlan`. `join` then decides each boundary in turn: flowed soft breaks, ALTO, multi-line repairs from
+//! `wraps`, structured tokens, and finally the pairwise hyphen (`hyphens`) and join (`J_`) rules, recording each
+//! decision in the audit. The resulting `Joined` text carries a character map to source coordinates, which
+//! `sentences` and `roadmap` use. The submodule `wraps` plans repairs that span several lines.
+
 mod wraps;
 
 use crate::hyphens::{self, Hyphenation};

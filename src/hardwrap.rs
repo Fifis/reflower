@@ -1,3 +1,10 @@
+//! Synthetic hard-wrap fixtures for tests and evaluation.
+//!
+//! `hard_wrap` greedily wraps gold paragraphs with the width, indentation, page-break, and hyphenation policies of the
+//! R fixture generator, using a seeded random sequence. The `HardWrapped` result keeps the known paragraph starts and
+//! each `WrappedHyphen` decision at its source coordinates, for comparison with the reflow audit. It is independent of
+//! the reflow cascade.
+
 use std::sync::LazyLock;
 
 use regex::Regex;
