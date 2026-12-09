@@ -14,7 +14,7 @@ export function renderOcrReview(panel, audit) {
   panel.querySelector('ul').replaceChildren(entries);
 }
 
-// Interface text, looked up in the page's own catalogue (web/shared/i18n/ and web/i18n/<locale>.json, keys msg.*,
+// Interface text, looked up in the page's own catalogue (web/i18n/<locale>.json, keys msg.*,
 // embedded at build time), so that this module holds no language. The rule identifiers and the engine's own evidence
 // remain English in every interface language; so does a warning, unless its code (C3) has a catalogue entry.
 export const messages = {

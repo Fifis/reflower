@@ -16,9 +16,9 @@
     const expect = (condition, message) => { if (!condition) throw new Error(message); };
     try {
       // This page is not generated, so it has no embedded catalogue: load the Russian runtime messages (msg.* keys of
-      // the shared and the application catalogue) as localise.py would embed them.
+      // the catalogue) as localise.py would embed them.
       const runtime = {};
-      for (const path of ['../shared/i18n/ru.json', '../i18n/ru.json']) {
+      for (const path of ['../i18n/ru.json']) {
         for (const [key, value] of Object.entries(await (await fetch(path)).json())) {
           if (key.startsWith('msg.')) runtime[key.slice('msg.'.length)] = value;
         }

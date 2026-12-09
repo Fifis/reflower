@@ -1,4 +1,5 @@
 {
+"locale.name": "International",
 "title": "Reflower — online hard-line-break removal tool for any language",
 "description": "Joins lines broken by hard wraps, restores paragraphs, and puts one sentence per line, in any language. Without a dictionary, hyphens at line ends are kept rather than guessed. Runs in your browser.",
 "tagline": "removes hard line breaks from texts in any language",
