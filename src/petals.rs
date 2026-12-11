@@ -99,16 +99,21 @@ impl Petals {
                 included.insert(rule.requires);
             }
         }
+        // Markdown, HTML, and LaTeX input mark their structure explicitly, so indentation heuristics give way to it.
+        let markup = options.markdown || options.html || options.latex;
         let mut active = HashSet::new();
         for rule in rules {
             let preset = match rule.policy {
                 "standard" => true,
                 "aggressive" => options.aggressive,
                 "extended" => options.extended,
-                // Markdown input: its blocks are explicit, so indentation heuristics give way to them (lib.rs).
-                "extended or markdown" => options.extended || options.markdown,
-                "not markdown" => !options.markdown,
+                "extended or markup" => options.extended || markup,
+                "not markup" => !markup,
                 "markdown" => options.markdown,
+                "html" => options.html,
+                "latex" => options.latex,
+                // LaTeX input: its inline formulae and TeX spacing are evidence even without the extended rules.
+                "extended or latex" => options.extended || options.latex,
                 "extended aggressive" => options.extended && options.aggressive,
                 "blank or both paragraphs" => options.paragraphs != ParagraphMode::Indent,
                 "indent or both paragraphs" => options.paragraphs != ParagraphMode::Blank,

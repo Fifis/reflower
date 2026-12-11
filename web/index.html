@@ -62,14 +62,14 @@
       <div class="pane-header"><label for="input">{{pane.input}}</label>
         <button id="load-test-data" type="button" disabled title="{{sample.title}}">{{sample}}</button></div>
       <textarea id="input" class="pane-text" lang="{{sample.lang}}" spellcheck="false" wrap="soft">{{example.input}}</textarea>
-      <!-- Plain text and Markdown are implemented; HTML and LaTeX are announced and cannot be selected yet. The reflower
-           converts nothing between formats, so the input and output choices move together (app.js). -->
+      <!-- The input is reflowed as written in its format, markup included; the result is then converted to the output
+           format (src/formats.rs). Changing either format reprocesses at once (app.js). -->
       <fieldset class="formats">
         <legend>{{formats.input}}</legend>
         <label><input type="radio" name="input-format" value="plain" checked> {{format.plain}}</label>
         <label><input type="radio" name="input-format" value="markdown"> Markdown</label>
-        <label class="planned" title="{{planned}}"><input type="radio" name="input-format" value="html" disabled> HTML</label>
-        <label class="planned" title="{{planned}}"><input type="radio" name="input-format" value="latex" disabled> LaTeX</label>
+        <label><input type="radio" name="input-format" value="html"> HTML</label>
+        <label><input type="radio" name="input-format" value="latex"> LaTeX</label>
       </fieldset>
     </section>
     <section class="pane pane-output">
@@ -80,8 +80,8 @@
         <legend>{{formats.output}}</legend>
         <label><input type="radio" name="output-format" value="plain" checked> {{format.plain}}</label>
         <label><input type="radio" name="output-format" value="markdown"> Markdown</label>
-        <label class="planned" title="{{planned}}"><input type="radio" name="output-format" value="html" disabled> HTML</label>
-        <label class="planned" title="{{planned}}"><input type="radio" name="output-format" value="latex" disabled> LaTeX</label>
+        <label><input type="radio" name="output-format" value="html"> HTML</label>
+        <label><input type="radio" name="output-format" value="latex"> LaTeX</label>
       </fieldset>
     </section>
 

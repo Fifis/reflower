@@ -10,7 +10,7 @@ connectLocaleLinks(document.getElementById('input'));
 
 try {
   // Trunk's loader, appended to the page at build time, instantiates the compiled module; wait for its exports.
-  const { ReflowOptions, reflow_result, rule_metadata } = await wasmReady();
+  const { ReflowOptions, convert_format, reflow_result, rule_metadata } = await wasmReady();
   log(t('loaded', { milliseconds: Math.round(performance.now()) }));
 
   const settings = document.getElementById('settings');
@@ -61,18 +61,18 @@ try {
   synchroniseDelSp();
   flags.get('flowed').addEventListener('change', synchroniseDelSp);
 
-  // Markdown (P_MARKDOWN_BLOCK, F_MARKDOWN_LITERAL) keeps headings, lists, quotations, code, and hard breaks, and
-  // rejoins only prose. The engine converts nothing between formats, so choosing a format on either side chooses it
-  // on both. Markdown carries its own quotation marks, so flowed text (and with it DelSp) is unavailable meanwhile.
-  // The format fieldsets lie outside the settings, so a change is passed on to them to mark the output stale.
-  const formatChoices = document.querySelectorAll('input[name="input-format"], input[name="output-format"]');
-  const chosenFormat = () => document.querySelector('input[name="input-format"]:checked').value;
-  for (const choice of formatChoices) {
+  // The input format chooses the rules that keep its structure: Markdown's blocks (P_MARKDOWN_BLOCK,
+  // F_MARKDOWN_LITERAL), HTML's preformatted elements and comments (F_HTML_LITERAL), LaTeX's preamble, environments,
+  // and comment lines (F_LATEX_LITERAL). Markup carries its own structure, so flowed text (and with it DelSp) is
+  // unavailable meanwhile. The output format only converts the result (src/formats.rs). Unlike the settings, whose
+  // changes merely mark the output stale, a change of either format reprocesses at once, if there is text.
+  const chosenFormat = side => document.querySelector(`input[name="${side}-format"]:checked`).value;
+  const processButton = document.getElementById('process');
+  for (const choice of document.querySelectorAll('input[name="input-format"], input[name="output-format"]')) {
     choice.addEventListener('change', () => {
-      for (const other of formatChoices) other.checked = other.value === choice.value;
-      flags.get('flowed').disabled = choice.value === 'markdown';
+      flags.get('flowed').disabled = chosenFormat('input') !== 'plain';
       synchroniseDelSp();
-      settings.dispatchEvent(new Event('change'));
+      if (!processButton.disabled && document.getElementById('input').value !== '') processButton.click();
     });
   }
 
@@ -83,7 +83,8 @@ try {
     for (const [name, input] of flags) {
       configuration.set_flag(name, input.checked && !input.disabled);
     }
-    configuration.set_flag('markdown', chosenFormat() === 'markdown');
+    const inputFormat = chosenFormat('input');
+    for (const format of ['markdown', 'html', 'latex']) configuration.set_flag(format, inputFormat === format);
     // «NONE» processes any language without spelling evidence; en-GB and en-US choose a bundled dictionary; any other
     // value is a fetched pack. The dictionary is replaced only when the choice changes, so a pack is parsed once.
     // The same choice sets the language whose word lists the rules consult (data/languages/); a pack for a language
@@ -129,8 +130,8 @@ try {
     configuration.set_flag('ambiguous_only', true);
     const result = JSON.parse(reflow_result(text, configuration, true));
     if (flags.get('extended').checked) renderOcrReview(review, result.audit);
-    return { text: result.text.join('\n'), summary: result.summary, warnings: result.warnings,
-             warningCodes: result.warning_codes };
+    const converted = convert_format(result.text.join('\n'), inputFormat, chosenFormat('output'));
+    return { text: converted, summary: result.summary, warnings: result.warnings, warningCodes: result.warning_codes };
   };
 
   connectEditor({

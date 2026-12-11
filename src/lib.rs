@@ -15,6 +15,7 @@ mod case;
 mod corpora;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod evaluation;
+pub mod formats;
 mod hardwrap;
 mod hyphens;
 mod joins;
@@ -153,6 +154,13 @@ pub struct Options {
     /// Read the input as Markdown: its blocks (list items, quotations, headings, code, tables) keep their structure
     /// and only paragraphs and list items are rejoined (`P_MARKDOWN_BLOCK`, `F_MARKDOWN_LITERAL`).
     pub markdown: bool,
+    /// Read the input as HTML: preformatted text, scripts, styles, tables, and comments keep their lines
+    /// (`F_HTML_LITERAL`); tags and entities stay as written, and `formats::convert` writes the result in another
+    /// format.
+    pub html: bool,
+    /// Read the input as LaTeX: the preamble, literal environments, comment lines, and structural commands keep their
+    /// lines (`F_LATEX_LITERAL`), and inline formulae and TeX spacing count as sentence evidence.
+    pub latex: bool,
     /// Complete ALTO words keyed by the one-based physical line containing the first fragment.
     pub alto: Vec<(usize, String)>,
     /// Optional Liang pattern file contents for the selected dialect.
@@ -187,6 +195,8 @@ impl Default for Options {
             flowed: false,
             delsp: false,
             markdown: false,
+            html: false,
+            latex: false,
             alto: Vec::new(),
             hyphenation: None,
         }
@@ -206,6 +216,9 @@ impl Options {
         }
         if self.delsp && !self.flowed {
             return Err("delsp applies only to format=flowed text: set flowed = TRUE.".into());
+        }
+        if [self.markdown, self.html, self.latex].iter().filter(|&&chosen| chosen).count() > 1 {
+            return Err("Choose at most one input format: markdown, html, or latex.".into());
         }
         if self.markdown && (self.flowed || self.prefix.is_some()) {
             return Err("Markdown handles its own quotation marks: use it without flowed or prefix.".into());
@@ -586,6 +599,13 @@ fn render(text: &str, ends: &[usize], positions: &mut Vec<usize>, marker: &str) 
 pub fn reflow(input: &str, aggressive: bool) -> String {
     let options = Options { aggressive, ..Options::default() };
     reflow_with_options(input, &options).expect("default options have no overrides").output()
+}
+
+/// The processed text, written in the input format `from`, converted to the output format `to` (radio values:
+/// plain, markdown, html, latex). The reflow itself runs on the input as written; see `formats`.
+#[wasm_bindgen]
+pub fn convert_format(text: &str, from: &str, to: &str) -> String {
+    formats::convert(text, formats::Format::from_name(from), formats::Format::from_name(to))
 }
 
 /// Return the named rules in catalogue order for the browser to display.

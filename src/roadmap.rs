@@ -43,6 +43,12 @@ pub(crate) fn prepare(
         if options.markdown && petals.has("F_MARKDOWN_LITERAL") {
             markdown_literals(original, lines, &mut notices);
         }
+        if options.html && petals.has("F_HTML_LITERAL") {
+            html_literals(original, lines, &mut notices);
+        }
+        if options.latex && petals.has("F_LATEX_LITERAL") {
+            latex_literals(original, lines, &mut notices);
+        }
         if petals.has("O_COLUMN_LAYOUT") {
             column_blocks(original, lines, options.tab_width, &mut notices);
         }
@@ -222,6 +228,112 @@ fn markdown_literals(original: &[String], lines: &mut [Line], out: &mut Vec<Noti
             in_list = false;
         }
         i += 1;
+    }
+}
+
+/// HTML that is not prose to rejoin (`F_HTML_LITERAL`): an element whose content keeps its lines or is no prose,
+/// `<pre>`, `<textarea>`, `<script>`, `<style>`, or `<table>`, from the line of its opening tag through the line of its
+/// closing tag (or the end of the text), and a comment that does not close on the line where it opens. Other tags
+/// stay in the prose they mark up; `formats::convert` removes them if another output format is chosen.
+fn html_literals(original: &[String], lines: &mut [Line], out: &mut Vec<Notice>) {
+    // Group 1: the element's name. Case is ignored, as in HTML; `\b` keeps `<prefix>` from passing for `<pre>`.
+    static OPENING: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)<(pre|textarea|script|style|table)\b").unwrap());
+    // The first line at or after `from` that contains `needle` (compared in lower case), or the end of the text.
+    let through = |from: usize, needle: &str| {
+        let found = (from..original.len()).find(|&at| original[at].to_ascii_lowercase().contains(needle));
+        found.map_or(original.len(), |at| at + 1)
+    };
+    let mut i = 0;
+    while i < original.len() {
+        let line = &original[i];
+        if lines[i].literal.is_some() {
+            i += 1;
+            continue;
+        }
+        let block = if let Some(caps) = OPENING.captures(line) {
+            let closing = format!("</{}", caps[1].to_ascii_lowercase());
+            let after = line[caps.get(0).unwrap().end()..].to_ascii_lowercase();
+            let end = if after.contains(&closing) { i + 1 } else { through(i + 1, &closing) };
+            Some((end, format!("HTML <{}> element", caps[1].to_ascii_lowercase())))
+        } else if let Some(start) = line.find("<!--") {
+            (!line[start..].contains("-->")).then(|| (through(i + 1, "-->"), String::from("HTML comment")))
+        } else {
+            None
+        };
+        if let Some((end, kind)) = block {
+            protect(i..end, "F_HTML_LITERAL", &kind, original, lines, out);
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+}
+
+/// LaTeX that is not prose to rejoin (`F_LATEX_LITERAL`): the preamble, through the line of `\begin{document}`, and
+/// the ending, from the line of `\end{document}`; a verbatim, mathematical, tabular, or picture environment from its
+/// `\begin` line through its `\end` line; a line holding a comment, since joining the next line to it would comment
+/// that line out; and a line that opens or closes an environment or carries a sectioning or other structural command,
+/// which must not be run into the prose around it. `\item` lines are prose: their sentences are rejoined.
+fn latex_literals(original: &[String], lines: &mut [Line], out: &mut Vec<Notice>) {
+    // Group 1: the environment's name with its optional star, whose content is literal.
+    static ENVIRONMENT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\\begin\{((?:verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt|comment|equation|align|alignat",
+            r"|gather|multline|flalign|eqnarray|displaymath|math|tabular|tabularx|longtable|array|tikzpicture",
+            r"|picture)\*?)\}",
+        ))
+        .unwrap()
+    });
+    // A line whose first token is a structural command; `\b` keeps `\sectionmark` from passing for `\section`.
+    static STRUCTURAL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"^\s*\\(?:begin|end|part|chapter|section|subsection|subsubsection|paragraph|subparagraph|label|caption",
+            r"|maketitle|tableofcontents|listoffigures|listoftables|appendix|newpage|clearpage|centering",
+            r"|includegraphics|bibliography|bibliographystyle|printbibliography)\b",
+        ))
+        .unwrap()
+    });
+    // An unescaped `%`: at the start, or after a character other than a backslash and an even run of backslashes.
+    static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^\\])(?:\\\\)*%").unwrap());
+
+    let begin = original.iter().position(|line| line.contains("\\begin{document}"));
+    if let Some(begin) = begin {
+        protect(0..begin + 1, "F_LATEX_LITERAL", "LaTeX preamble", original, lines, out);
+        let end = original[begin + 1..].iter().position(|line| line.contains("\\end{document}"));
+        if let Some(end) = end.map(|at| begin + 1 + at) {
+            protect(end..original.len(), "F_LATEX_LITERAL", "LaTeX document ending", original, lines, out);
+        }
+    }
+    let mut i = 0;
+    while i < original.len() {
+        let line = &original[i];
+        if lines[i].literal.is_some() {
+            i += 1;
+            continue;
+        }
+        let block = if let Some(caps) = ENVIRONMENT.captures(line) {
+            let closing = format!("\\end{{{}}}", &caps[1]);
+            let after = &line[caps.get(0).unwrap().end()..];
+            let end = if after.contains(&closing) {
+                i + 1
+            } else {
+                (i + 1..original.len()).find(|&at| original[at].contains(&closing)).map_or(original.len(), |at| at + 1)
+            };
+            Some((end, format!("LaTeX {} environment", &caps[1])))
+        } else if COMMENT.is_match(line) {
+            Some((i + 1, String::from("LaTeX line with a comment")))
+        } else if STRUCTURAL.is_match(line) {
+            Some((i + 1, String::from("LaTeX structural command")))
+        } else {
+            None
+        };
+        if let Some((end, kind)) = block {
+            protect(i..end, "F_LATEX_LITERAL", &kind, original, lines, out);
+            i = end;
+        } else {
+            i += 1;
+        }
     }
 }
 

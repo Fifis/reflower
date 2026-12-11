@@ -41,6 +41,8 @@ impl ReflowOptions {
             "flowed" => &mut self.options.flowed,
             "delsp" => &mut self.options.delsp,
             "markdown" => &mut self.options.markdown,
+            "html" => &mut self.options.html,
+            "latex" => &mut self.options.latex,
             _ => return Err(js_error(format!("Unknown flag: {name}"))),
         };
         *target = value;
@@ -670,6 +672,91 @@ mod tests {
         configuration.set_flag("flowed", false).unwrap();
         configuration.options.paragraphs = crate::ParagraphMode::Indent;
         assert!(configuration.run(input).unwrap_err().starts_with("Markdown separates paragraphs by blank lines"));
+    }
+
+    /// HTML input (`F_HTML_LITERAL`): a `<pre>` element and a comment spanning lines keep their lines, prose with
+    /// its tags is rejoined and segmented, and audit IDs keep source coordinates. As plain text the same source loses
+    /// that protection; the output converts to Markdown with the tags removed; two input formats at once are refused.
+    #[test]
+    fn html_keeps_its_literal_elements_and_rejoins_its_prose() {
+        let input = "<p>The garden lies quiet in the early\nmorning light. Birds sing in the old\ntrees.</p>\n<pre>\n\
+            keep   this\n  layout\n</pre>\n<!-- a note\nspanning lines -->\n";
+        let mut configuration = ReflowOptions::new();
+        configuration.set_flag("html", true).unwrap();
+        let result = configuration.run(input).unwrap();
+        assert_eq!(
+            result.output(),
+            "<p>The garden lies quiet in the early morning light.\nBirds sing in the old trees.</p>\n<pre>\n\
+             keep   this\n  layout\n</pre>\n<!-- a note\nspanning lines -->"
+        );
+        let rows: Vec<_> = result
+            .audit
+            .iter()
+            .filter(|row| row.rule == "F_HTML_LITERAL")
+            .map(|row| (row.id.as_str(), row.line, row.column, row.choice, row.ambiguous, row.evidence.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("4:1:literal", 4, 1, "keep", false, "HTML <pre> element; 4 lines"),
+                ("8:1:literal", 8, 1, "keep", false, "HTML comment; 2 lines"),
+            ]
+        );
+        let markdown = crate::convert_format(&result.output(), "html", "markdown");
+        let prose = "The garden lies quiet in the early morning light.\nBirds sing in the old trees.\n";
+        assert!(markdown.starts_with(prose), "{markdown}");
+        assert!(markdown.contains("keep   this\n  layout") && !markdown.contains('<'), "{markdown}");
+
+        configuration.set_flag("html", false).unwrap();
+        let plain = configuration.run(input).unwrap();
+        assert!(plain.audit.iter().all(|row| row.rule != "F_HTML_LITERAL"));
+        assert!(!plain.output().contains("keep   this"), "{}", plain.output());
+
+        configuration.set_flag("html", true).unwrap();
+        configuration.set_flag("markdown", true).unwrap();
+        assert!(configuration.run(input).unwrap_err().starts_with("Choose at most one input format"));
+    }
+
+    /// LaTeX input (`F_LATEX_LITERAL`, with `S_FORMAT_MATH` active without the extended rules): the preamble and
+    /// ending, a sectioning command, a line holding a comment, and a verbatim environment keep their lines; prose is
+    /// rejoined, a full stop inside `$…$` ends no sentence, and an escaped `\%` is no comment. As plain text the
+    /// comment would swallow the next line's words.
+    #[test]
+    fn latex_keeps_its_structure_and_comments_and_rejoins_its_prose() {
+        let input = "\\documentclass{article}\n\\begin{document}\n\\section{Garden}\nThe garden lies quiet in the \
+            early\nmorning light; it costs 5\\% of\nthe price. Roses $a.\nb$ bloom. % a note\n\\begin{verbatim}\n\
+            keep   this\n\\end{verbatim}\n\\end{document}\n";
+        let mut configuration = ReflowOptions::new();
+        configuration.set_flag("latex", true).unwrap();
+        let result = configuration.run(input).unwrap();
+        assert_eq!(
+            result.output(),
+            "\\documentclass{article}\n\\begin{document}\n\\section{Garden}\nThe garden lies quiet in the early \
+             morning light; it costs 5\\% of the price.\nRoses $a.\nb$ bloom. % a note\n\\begin{verbatim}\n\
+             keep   this\n\\end{verbatim}\n\\end{document}"
+        );
+        let rows: Vec<_> = result
+            .audit
+            .iter()
+            .filter(|row| row.rule == "F_LATEX_LITERAL")
+            .map(|row| (row.id.as_str(), row.line, row.column, row.evidence.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("1:1:literal", 1, 1, "LaTeX preamble; 2 lines"),
+                ("3:1:literal", 3, 1, "LaTeX structural command; 1 lines"),
+                ("7:1:literal", 7, 1, "LaTeX line with a comment; 1 lines"),
+                ("8:1:literal", 8, 1, "LaTeX verbatim environment; 3 lines"),
+                ("11:1:literal", 11, 1, "LaTeX document ending; 1 lines"),
+            ]
+        );
+        let plain_text = crate::convert_format(&result.output(), "latex", "plain");
+        assert!(plain_text.starts_with("\n\\section{Garden}\nThe garden lies quiet") && plain_text.contains("5\\%"));
+
+        configuration.set_flag("latex", false).unwrap();
+        let plain = configuration.run(input).unwrap();
+        assert!(plain.output().contains("% a note \\begin{verbatim}"), "{}", plain.output());
     }
 
     /// The tags of step D1 and the older aliases choose the same bundled dictionary; a Ukrainian `uk` is refused.

@@ -299,8 +299,7 @@ fn page_follows_the_shared_skeleton() {
     let copy_button = format!("</svg> {copy}</button>");
     assert!(output_header.contains(r#"<svg class="icon""#) && output_header.contains(&copy_button));
 
-    // Under each field four format radios in the order plain, Markdown, HTML, LaTeX; plain text and Markdown can be
-    // chosen, HTML and LaTeX are planned, shown, and cannot be selected.
+    // Under each field four format radios in the order plain, Markdown, HTML, LaTeX, all of them available.
     assert_eq!(page.matches(r#"<fieldset class="formats">"#).count(), 2, "a pane lacks its format radios");
     for group in ["input-format", "output-format"] {
         let positions: Vec<usize> = ["plain", "markdown", "html", "latex"]
@@ -308,14 +307,9 @@ fn page_follows_the_shared_skeleton() {
             .map(|value| page.find(&format!(r#"name="{group}" value="{value}""#)).expect("format radio missing"))
             .collect();
         assert!(positions.is_sorted(), "the {group} radios are not in the order plain, Markdown, HTML, LaTeX");
-        let markdown = format!(r#"<label><input type="radio" name="{group}" value="markdown"> Markdown</label>"#);
-        assert_eq!(page.matches(&markdown).count(), 1, "Markdown is not an available choice of {group}");
-        for planned in ["html", "latex"] {
-            let disabled = format!(
-                r#"title="{}"><input type="radio" name="{group}" value="{planned}" disabled>"#,
-                russian("planned")
-            );
-            assert_eq!(page.matches(&disabled).count(), 1, "{planned} is not a planned, disabled choice of {group}");
+        for (value, label) in [("markdown", "Markdown"), ("html", "HTML"), ("latex", "LaTeX")] {
+            let available = format!(r#"<label><input type="radio" name="{group}" value="{value}"> {label}</label>"#);
+            assert_eq!(page.matches(&available).count(), 1, "{label} is not an available choice of {group}");
         }
     }
 

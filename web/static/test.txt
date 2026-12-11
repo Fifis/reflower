@@ -377,3 +377,23 @@ The rose gave its PR\@. then let the rumour take root.
 for autumn.
 > The gardener said the lilies
 > bloom in June.
+
+
+<p>The gardener keeps a <em>diary</em> of
+the beds. The tulips open in April.</p>
+<pre>
+bed   plant
+1     tulip
+</pre>
+<!-- the roses
+come later -->
+
+
+\section{The garden}
+The gardener keeps a diary of
+the beds. The tulips cost 5\% more
+in April.
+% the roses come later
+\begin{verbatim}
+bed   plant
+\end{verbatim}

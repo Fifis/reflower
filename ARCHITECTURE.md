@@ -10,7 +10,7 @@ sentences, and records every decision in a source-addressed audit. One Rust engi
 |---|---|
 | `lib.rs` | `Options`, `ReflowResult`, the native entry points, and `run`, which orchestrates the cascade. |
 | `paragraphs` | Splits the input into physical lines (`prepare`) and groups them into paragraphs (`group`). |
-| `roadmap` | Document structure and OCR evidence: protected literal layout, column layouts, running heads, headings, glyph confusions, punctuation controls, missing terminals. |
+| `roadmap` | Document structure and OCR evidence: protected literal layout (including Markdown, HTML, and LaTeX blocks), column layouts, running heads, headings, glyph confusions, punctuation controls, missing terminals. |
 | `joins` (+ `joins/wraps`) | Joins the lines of one group (`join`); `WrapPlan` plans repairs of words, numbers, and URLs that span several lines. |
 | `hyphens` | Decides a visible wrap hyphen: drop, retain, or space. Also reads ALTO evidence and Liang patterns. |
 | `sentences` (+ submodules) | Collects document-wide sentence evidence and segments each joined paragraph. |
@@ -21,6 +21,7 @@ sentences, and records every decision in a source-addressed audit. One Rust engi
 | `profile` | Describes the input's line widths and line-end hyphens (`WrapProfile`); makes no decisions. |
 | `case` | Character-wise lowercasing that matches the R reference. |
 | `hardwrap` | Generates synthetic hard-wrapped fixtures with known paragraph and hyphen decisions. |
+| `formats` | Converts the result between plain text, Markdown, HTML, and LaTeX (`convert`, `convert_pieces`) and lists markup spans; shared verbatim with Ёпрст, adapted from ШиК. The browser calls it through `convert_format`. |
 | `wire` | The browser boundary: `ReflowOptions` setters in, plain text or JSON out. |
 | `alto`, `corpora`, `evaluation` | Native-only facilities: ALTO XML input, the bundled corpus runner, and evaluation against gold data. |
 | `bin/reflower-evaluate.rs` | Command-line front end to `evaluation`. |
@@ -114,9 +115,12 @@ example come from its catalogue (`example.input`, `example.output`).
 - `web/app.js` loads `pkg/reflower.js`, creates one `ReflowOptions`, and defines `reflow(text)`: it reads every
   checkbox, the language, and the empty-line limit at that moment, then calls `reflow_text`, or, when extended rules
   are on, `reflow_result` with `ambiguous_only` so that it can fill the OCR review panel. It keeps the DelSp checkbox
-  enabled only while flowed is selected.
+  enabled only while flowed is selected, and flowed only while the input format is plain text. The input format radio
+  sets the `markdown`, `html`, or `latex` flag; the result is then converted to the output format by
+  `convert_format`.
 - `web/editor.js` (`connectEditor`) renders the rule catalogue from `rule_metadata` and computes the output **only
-  when Process is pressed**. Editing the input, changing an option, or loading the test passage
+  when Process is pressed** (or, by the triad's one exception, when a format radio changes and the input is not
+  empty). Editing the input, changing an option, or loading the test passage
   (`web/static/test.txt`, or its French, Russian, or Ukrainian translation `test-<locale>.txt` on those pages) marks
   an existing output stale instead. A processing error clears the output and reports the failure. Interface strings
   live in the exported `messages` object.

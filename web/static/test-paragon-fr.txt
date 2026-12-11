@@ -378,3 +378,22 @@ puis laissa la rumeur s’enraciner.
   Les roses suivent.
 - Les asters attendent l’automne.
 > Le jardinier dit que les lis fleurissent en juin.
+
+
+<p>Le jardinier tient un <em>journal</em> des parterres.
+Les tulipes s’ouvrent en avril.</p>
+<pre>
+lit   plante
+1     tulipe
+</pre>
+<!-- les roses
+viennent plus tard -->
+
+
+\section{Le jardin}
+Le jardinier tient un journal des parterres.
+Les tulipes coûtent 5\% de plus en avril.
+% les roses viennent plus tard
+\begin{verbatim}
+lit   plante
+\end{verbatim}

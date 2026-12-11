@@ -37,6 +37,13 @@ soft break, a line without one ends a paragraph (`P_FLOWED`), and quote depth an
 `Options::delsp` corresponds to `DelSp=yes`: the space before a soft break is deleted when lines are joined
 (`J_FLOWED`). DelSp is valid only with flowed.
 
+**Format conversion.** `formats::convert`, shared with Ёпрст: the input is reflowed as written in its input format
+(plain text, Markdown, HTML, or LaTeX), markup included, and only the result is converted to the output format.
+The input format also chooses the rules that keep its structure (`F_MARKDOWN_LITERAL`, `F_HTML_LITERAL`,
+`F_LATEX_LITERAL`). A change of either format radio reprocesses at once. In every case, the same format included,
+the output writes «…» as «...», or as `\ldots{}` in LaTeX, except inside web addresses and LaTeX verbatim text,
+formulae, and comments; the audit and the native result keep the input's «…».
+
 **`fmt_margins` modes.** `Options::fmt_margins`, margin policies modelled on GNU fmt, applied through `P_INDENT_CHANGE`
 when it is active and the input is not flowed. *Legacy* (default) uses only the ordinary indentation rules. *Uniform*
 starts a paragraph whenever the indentation changes. *Crown* lets the first line differ; the second line sets the body
@@ -70,8 +77,10 @@ impermissible overrides are errors.
 **Physical line.** One line of the input as submitted, before any join. Source coordinates refer to physical lines.
 
 **Protected literal layout.** Spans kept line for line, with their original indentation and interior blank lines:
-Markdown code fences and tables, YAML front matter, and display maths (`F_LITERAL_BLOCK`). Aligned two-column OCR text
-is protected in the same way by `O_COLUMN_LAYOUT`.
+Markdown code fences and tables, YAML front matter, and display maths (`F_LITERAL_BLOCK`); in HTML input, `<pre>`,
+`<textarea>`, `<script>`, `<style>`, and `<table>` elements and multi-line comments (`F_HTML_LITERAL`); in LaTeX input,
+the preamble and ending, verbatim, mathematical, tabular, and picture environments, comment lines, and lines with a
+structural command (`F_LATEX_LITERAL`). Aligned two-column OCR text is protected in the same way by `O_COLUMN_LAYOUT`.
 
 **Reference preset.** The rule set of the R reference implementation: `Options` with `extended` off. Also called the
 R-compatible preset (`reflower-evaluate --reference`).

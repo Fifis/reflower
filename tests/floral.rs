@@ -121,6 +121,8 @@ const EXTENDED_PETALS_BY_SAMPLE: &[&str] = &[
     "S_TEX_SPACE",
     "S_TEX_STOP",
     "P_MARKDOWN_BLOCK F_MARKDOWN_LITERAL",
+    "F_HTML_LITERAL",
+    "F_LATEX_LITERAL",
 ];
 
 // Keep spelling results deterministic. A few lexical petals need an entry or a second dialect in addition
@@ -172,6 +174,8 @@ fn configuration(focus: &str, language: Language) -> (Options, SampleLexicon) {
         "J_JOHNFLUX" => options.layout = Layout::Johnflux,
         "S_QUOTE_GROUP" => options.group_quotes = true,
         "P_MARKDOWN_BLOCK" => options.markdown = true,
+        "F_HTML_LITERAL" => options.html = true,
+        "F_LATEX_LITERAL" => options.latex = true,
         "H_MULTILINE" => options.max_empty_lines = 1,
         _ => {}
     }
