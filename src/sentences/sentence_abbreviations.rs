@@ -1,6 +1,7 @@
 //! Abbreviation classes and the full-stop rules that use them.
 //!
-//! `Abbreviations` holds the editable title, reference, connective, and flexible classes with their English defaults.
+//! `Abbreviations` holds the editable title, reference, connective, and flexible classes, filled from the language
+//! profile (`data/languages/<code>.tsv`; English by default).
 //! `period` decides whether a full stop after a word ends a sentence, and `inside_known` detects a stop inside a known
 //! multi-part form; both serve `sentences::segment`.
 
@@ -13,9 +14,9 @@ use super::{
     sentence_tokens::{classify, horizontal},
 };
 use crate::Petals;
+use crate::Language;
+use crate::languages::profile;
 use crate::case::{lowercase_char, lowercase_spelling};
-
-const MONTHS: &[&str] = &["jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"];
 
 /// Editable abbreviation classes. Give each form in lowercase, without its final full stop.
 #[derive(Clone, Debug)]
@@ -27,33 +28,27 @@ pub struct Abbreviations {
 }
 
 impl Default for Abbreviations {
+    /// The English classes, as for `Options::default`.
     fn default() -> Self {
-        fn words(s: &str) -> Vec<String> {
-            s.split_ascii_whitespace().map(str::to_owned).collect()
-        }
-
-        let mut flexible =
-            words("etc inc ltd corp co assn dept univ ave blvd rd misc est a.m p.m u.s u.k u.s.a ph.d m.d b.c a.d");
-        flexible.extend(MONTHS.iter().map(|&s| s.to_owned()));
-        flexible.extend(words("mon tue wed thu fri sat sun in ft oz lb lbs min hr hrs cm mm km m s sq cu"));
-        let mut connective = words("e.g i.e viz cf vs v sc");
-        connective.push("et al".to_owned());
-        connective.extend(words("al ca approx"));
-        Self {
-            title: words(
-                "mr mrs ms mx dr prof rev hon sr jr st gen col lt sgt capt rep sen gov pres fr br messrs mme mlle",
-            ),
-            reference: words(concat!(
-                "fig figs eq eqs no nos vol vols pp p ch chap sec secs art arts ref refs ",
-                "tab ex app para pt pts line l ll",
-            )),
-            connective,
-            flexible,
-        }
+        Self::for_language(Language::Uk)
     }
 }
 
 impl Abbreviations {
+    /// The classes of a language's profile (`data/languages/<code>.tsv`); month abbreviations join the flexible class.
+    /// The generic language has none.
+    pub fn for_language(language: Language) -> Self {
+        let profile = profile(language);
+        let mut flexible = profile.flexible.clone();
+        flexible.extend(profile.months.iter().cloned());
+        Self {
+            title: profile.titles.clone(),
+            reference: profile.references.clone(),
+            connective: profile.connectives.clone(),
+            flexible,
+        }
+    }
+
     pub(super) fn contains(forms: &[String], word: &str) -> bool {
         forms.iter().any(|form| form == word)
     }
@@ -196,7 +191,7 @@ pub(super) fn period(
     // An English month can be a name as well as a date. An attested date stays together, while a
     // date-incompatible follower or a known starter can turn the same full stop into a boundary.
     let flexible = Abbreviations::contains(&a.flexible, &word);
-    if petals.has("S_MONTH") && flexible && MONTHS.contains(&word.as_str()) && (c.number || c.upper) {
+    if petals.has("S_MONTH") && flexible && petals.profile().is_month(&word) && (c.number || c.upper) {
         let date = !c.closer && c.number && date_after(c.tail);
         let clear = c.starter || c.closer || c.number;
         let weak = !date && !clear && petals.has("S_MONTH_BEFORE_CAPITAL") && !day_before(c);

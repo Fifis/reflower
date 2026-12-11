@@ -24,50 +24,6 @@ use crate::{Audit, Boundaries, Decision, Joined, Line, Options, Petals, Source};
 use expanded::Expanded;
 use sentence_tokens::{Run, Text, ends_with_terminal, horizontal, opener, terminal};
 
-const STARTERS: &[&str] = &[
-    "I",
-    "He",
-    "She",
-    "It",
-    "We",
-    "They",
-    "You",
-    "The",
-    "This",
-    "That",
-    "These",
-    "Those",
-    "There",
-    "Here",
-    "Then",
-    "However",
-    "Nevertheless",
-    "But",
-    "And",
-    "Moreover",
-    "Therefore",
-    "Thus",
-    "Meanwhile",
-    "Although",
-    "When",
-    "After",
-    "Before",
-    "If",
-    "For",
-    "In",
-    "On",
-    "At",
-    "As",
-    "A",
-    "An",
-    "What",
-    "Who",
-    "Why",
-    "How",
-    "Next",
-    "Instead",
-    "Finally",
-];
 const ORTHOGRAPHIC_RULES: &[&str] = &[
     "S_INITIAL",
     "S_DOTTED",
@@ -217,7 +173,8 @@ fn context<'a>(
     let next_end = next_pos + text.classes[next_pos..].iter().take_while(|class| class.word).count();
     let next_word = text.slice(next_pos, next_end);
     let next = text.class(next_pos);
-    let recognised = STARTERS.contains(&next_word);
+    // Sentence starters come from the language profile; the generic profile lists none.
+    let recognised = petals.profile().is_starter(next_word);
     let ortho_starter = !recognised
         && next.upper
         && observed.orthography.as_ref().is_some_and(|orthography| {
@@ -271,17 +228,10 @@ fn context<'a>(
     }
 }
 
-fn dialogue(c: &Context<'_>) -> bool {
-    static TAG: LazyLock<Regex> = LazyLock::new(|| {
-        // A reporting verb may stand alone or follow a personal pronoun or a capitalised name.
-        Regex::new(concat!(
-            r"^(?:(?:he|she|they|I|we|you|\p{Lu}[\p{L}\p{M}]+) +)?",
-            r"(?:said|asked|replied|answered|cried|shouted|whispered|exclaimed|added|continued|",
-            r"murmured|thought|wrote|remarked)(?-u:\b)",
-        ))
-        .unwrap()
-    });
-    c.quote_closer && (!c.starter || c.next_word == "I") && TAG.is_match(c.after)
+/// A closing quotation mark followed by a reporting verb, alone or after a pronoun or name, continues the sentence.
+/// The verbs and pronouns come from the language profile (`reporting_verb`, `reporting_subject`).
+fn dialogue(c: &Context<'_>, petals: &Petals) -> bool {
+    c.quote_closer && (!c.starter || c.next_word == "I") && petals.profile().is_dialogue_tag(c.after)
 }
 
 fn ellipsis(punctuation: &str) -> bool {
@@ -379,7 +329,7 @@ fn choose(c: &Context<'_>, run: Run, abbreviations: &Abbreviations, petals: &Pet
     // In a conflict it still splits, with an ambiguity warning when an abbreviation or poor follower is present.
     } else if c.double_space {
         Choice::new("S_DOUBLE_SPACE", true, abbrev.is_some() || !can_start)
-    } else if petals.has("S_DIALOGUE_TAG") && dialogue(c) {
+    } else if petals.has("S_DIALOGUE_TAG") && dialogue(c, petals) {
         Choice::keep("S_DIALOGUE_TAG")
     } else if petals.has("S_ELLIPSIS") && ellipsis {
         if c.starter {

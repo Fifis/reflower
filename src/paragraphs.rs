@@ -107,23 +107,28 @@ pub(crate) fn prepare(input: &str, options: &Options) -> (Vec<String>, Vec<Line>
 
             // Collapse whitespace runs, retaining the physical origin of each surviving space. Sentence rules use
             // this to distinguish a line-leading numeral from one following a word on the same physical line.
-            // In Markdown, the spaces inside a code span are literal and are copied one by one.
+            // In Markdown, the spaces inside a code span are literal and are copied one by one. A single no-break
+            // space is the author's choice, as before French «:», «?», and inside «», and is kept as written.
             let mut text = String::with_capacity(raw.len());
             let mut map = Vec::new();
             let mut gap = None;
+            let mut gap_chars = Vec::new();
             let code = if options.markdown { code_span_interiors(&raw) } else { Vec::new() };
             for (column, ch) in raw.chars().enumerate() {
                 let source = Source { line: i + 1, column: column + 1 };
                 if whitespace(ch) && !code.get(column).copied().unwrap_or(false) {
                     if !text.is_empty() {
                         gap.get_or_insert(source);
+                        gap_chars.push(ch);
                     }
                     continue;
                 }
                 if let Some(first_space) = gap.take() {
-                    text.push(' ');
+                    let no_break = matches!(gap_chars.as_slice(), ['\u{a0}' | '\u{202f}' | '\u{2007}']);
+                    text.push(if no_break { gap_chars[0] } else { ' ' });
                     map.push(Some(first_space));
                 }
+                gap_chars.clear();
                 text.push(ch);
                 map.push(Some(source));
             }
@@ -163,11 +168,11 @@ fn hanging_indent(indented: &[bool]) -> bool {
 }
 
 fn is_opener(ch: char) -> bool {
-    matches!(ch, '“' | '‘' | '"' | '\'' | '(' | '[' | '{')
+    matches!(ch, '“' | '‘' | '«' | '"' | '\'' | '(' | '[' | '{')
 }
 
 fn is_terminal(line: &str) -> bool {
-    line.trim_end_matches(['”', '’', '"', '\'', ')', ']', '}']).ends_with(['.', '!', '?', '…'])
+    line.trim_end_matches(['”', '’', '»', '"', '\'', ')', ']', '}']).ends_with(['.', '!', '?', '…'])
 }
 
 fn is_split(rule: &str) -> bool {

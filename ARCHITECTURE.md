@@ -14,7 +14,8 @@ sentences, and records every decision in a source-addressed audit. One Rust engi
 | `joins` (+ `joins/wraps`) | Joins the lines of one group (`join`); `WrapPlan` plans repairs of words, numbers, and URLs that span several lines. |
 | `hyphens` | Decides a visible wrap hyphen: drop, retain, or space. Also reads ALTO evidence and Liang patterns. |
 | `sentences` (+ submodules) | Collects document-wide sentence evidence and segments each joined paragraph. |
-| `lexicon` | Spelling evidence: the `Lexicon` trait, the Hunspell `Dictionary`, `WordList`, and a per-call cache. |
+| `lexicon` | Spelling evidence: the `Lexicon` trait, the Hunspell `Dictionary` (single-character or `FLAG long` flags, one-step affixes, `ICONV`, `IGNORE`, `NEEDAFFIX`), `WordList`, `NoDictionary`, and a per-call cache. |
+| `languages` | Language profiles: the word lists the rules consult (`data/languages/<code>.tsv`), one per `Language`; empty for `Generic`. |
 | `audit` | Validates overrides and stores each `Decision` as an `AuditRow`. |
 | `petals` | Parses `data/rules.tsv` and decides which rules are active for given `Options`. |
 | `profile` | Describes the input's line widths and line-end hyphens (`WrapProfile`); makes no decisions. |
@@ -25,7 +26,8 @@ sentences, and records every decision in a source-addressed audit. One Rust engi
 | `bin/reflower-evaluate.rs` | Command-line front end to `evaluation`. |
 
 Dependencies run one way: `lib.rs` calls the stage modules; stage modules share `lexicon`, `audit`, `petals`, and
-`case`; `wire` depends on `lib.rs` and is used only by the browser.
+`case`; `petals` carries the run's language profile from `languages`; `wire` depends on `lib.rs` and is used only by
+the browser.
 
 ## The cascade
 
@@ -67,6 +69,21 @@ policy matches the options (`standard`, `aggressive`, `extended`, paragraph mode
 Passes test `Petals::has(id)` rather than option flags, so adding or disabling a rule rarely touches the algorithm.
 The browser receives the same catalogue, in order, from `rule_metadata`.
 
+## Languages
+
+`Options::language` names the language of the text. It selects two things independently. First, the word lists of
+the rules: `languages::profile` reads `data/languages/<code>.tsv` once (English for both English variants; French,
+Russian, Ukrainian; empty for `Generic`), and `Petals` hands it to the passes (sentence starters, abbreviation
+classes and months, connectors and strong starters for missing terminals, conjunctions after suspended hyphens,
+familiar suffixes, word parts that keep their hyphen, the verbs that make a line clause-like for headings and missing
+terminals, and the reporting verbs of dialogue tags). `Abbreviations::for_language` copies the abbreviation
+classes into the editable `Options::abbreviations`. Second, the dictionary: only the English variants have a bundled
+pair; `reflow_with_options` processes any other language with `NoDictionary`, and callers (and the browser's packs)
+supply French, Russian, or Ukrainian pairs through `reflow_with_lexicon`. The Title Case and conventional headings of
+`P_HEADING`, the OCR false stop, URL wraps, dates (`S_TECHNICAL`), and list labels still use English or Latin-script
+conventions; see `LANGUAGE_PLAN.md`. Guillemets («») count as quotation marks, and a single no-break space survives
+whitespace collapsing, as French spacing needs.
+
 ## The `wire` boundary
 
 The browser never constructs `Options` directly. `wire::ReflowOptions` holds an `Options` value and the selected
@@ -86,7 +103,11 @@ WebAssembly. The browser reads ALTO itself (`readAlto` in `web/editor.js`) and p
 ## Browser front end
 
 `deploy.sh` builds the `wasm32-unknown-unknown` library, runs `wasm-bindgen --target web` into `web/pkg`, and uploads
-the static files. The page runs entirely in the browser; spelling dictionaries are compiled into the WebAssembly module.
+the static files. The page runs entirely in the browser. The English dictionaries are compiled into the WebAssembly
+module; the French, Russian, and Ukrainian ones are kept in `data/`, copied by Trunk into `packs/`, and fetched by
+`web/packs.js` only when chosen. The interface language preselects the dictionary, and `app.js` calls `set_language`
+with every choice, so the dictionary choice also chooses the rules' word lists. Each language page's sample text and
+example come from its catalogue (`example.input`, `example.output`).
 
 - `web/index.html` holds the input and output editors, the settings form, the **Process** button (`#process`), the
   OCR review panel, and the rule catalogue list.
@@ -95,9 +116,10 @@ the static files. The page runs entirely in the browser; spelling dictionaries a
   are on, `reflow_result` with `ambiguous_only` so that it can fill the OCR review panel. It keeps the DelSp checkbox
   enabled only while flowed is selected.
 - `web/editor.js` (`connectEditor`) renders the rule catalogue from `rule_metadata` and computes the output **only
-  when Process is pressed**. Editing the input, changing an option, or loading the test passage marks an existing
-  output stale instead. A processing error clears the output and reports the failure. Interface strings live in the
-  exported `messages` object.
+  when Process is pressed**. Editing the input, changing an option, or loading the test passage
+  (`web/static/test.txt`, or its French, Russian, or Ukrainian translation `test-<locale>.txt` on those pages) marks
+  an existing output stale instead. A processing error clears the output and reports the failure. Interface strings
+  live in the exported `messages` object.
 
 From button press to display: `#process` click → `reflow` in `app.js` → `ReflowOptions` setters → `reflow_text` or
 `reflow_result` in `wire.rs` → `reflow_with_options` → `run` → output text (and audit rows for the OCR review).

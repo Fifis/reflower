@@ -108,24 +108,29 @@ pub struct Dictionary {
 }
 
 impl Dictionary {
+    /// The bundled dictionary of an English variant, which also consults the other variant to explain dialect
+    /// differences. A language without a bundled pair recognises only what `add_hunspell` later adds to it.
     pub fn bundled(language: Language) -> Self {
         let other = match language {
-            Language::Uk => Language::Usa,
-            Language::Usa => Language::Uk,
+            Language::Uk => Some(Language::Usa),
+            Language::Usa => Some(Language::Uk),
+            Language::French | Language::Russian | Language::Ukrainian | Language::Generic => None,
         };
+        let languages = if language.bundled_pair().is_some() { vec![language] } else { Vec::new() };
         Self {
-            languages: vec![language],
+            languages,
             local: Vec::new(),
             extras: HashSet::new(),
-            other: Some(other),
+            other,
             checked: Cell::new(false),
             cache: None,
         }
     }
 
+    /// Combine bundled English vocabularies (languages without a bundled pair are skipped) with additional terms.
     pub fn combined(languages: &[Language], extra: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         Self {
-            languages: languages.to_vec(),
+            languages: languages.iter().copied().filter(|language| language.bundled_pair().is_some()).collect(),
             local: Vec::new(),
             extras: extra.into_iter().map(|word| lowercase_spelling(word.as_ref())).collect(),
             other: None,
@@ -159,7 +164,7 @@ impl Dictionary {
     fn sources(&self) -> impl Iterator<Item = (Option<Language>, &DictionaryData)> {
         self.languages
             .iter()
-            .map(|&code| (Some(code), dictionary_data(code)))
+            .filter_map(|&code| Some((Some(code), dictionary_data(code)?)))
             .chain(self.local.iter().map(|d| (None, d)))
     }
 
@@ -196,14 +201,11 @@ impl Lexicon for Dictionary {
     }
 
     fn alternate(&self, word: &str) -> Option<bool> {
-        self.other.map(|language| dictionary_data(language).accepts(word))
+        self.other.and_then(dictionary_data).map(|dictionary| dictionary.accepts(word))
     }
 
     fn alternate_language(&self) -> Option<&'static str> {
-        self.other.map(|language| match language {
-            Language::Uk => "en_GB",
-            Language::Usa => "en_US",
-        })
+        self.other.and_then(Language::bundled_pair)
     }
 
     fn checked(&self) -> bool {
@@ -270,10 +272,11 @@ static AMERICAN: LazyLock<DictionaryData> = LazyLock::new(|| {
     DictionaryData::read(include_str!("../data/en_US.dic"), include_str!("../data/en_US.aff")).expect("bundled US pair")
 });
 
-fn dictionary_data(language: Language) -> &'static DictionaryData {
+fn dictionary_data(language: Language) -> Option<&'static DictionaryData> {
     match language {
-        Language::Uk => &BRITISH,
-        Language::Usa => &AMERICAN,
+        Language::Uk => Some(&BRITISH),
+        Language::Usa => Some(&AMERICAN),
+        Language::French | Language::Russian | Language::Ukrainian | Language::Generic => None,
     }
 }
 
@@ -322,8 +325,104 @@ struct DictionaryData {
     prefixes: Affixes,
     suffixes: Affixes,
     conversions: Vec<(String, String)>,
+    /// Characters removed from a word before lookup (`IGNORE`), such as the Ukrainian combining stress mark.
+    ignored: Vec<char>,
     separators: Vec<char>,
     only_in_compound: Option<char>,
+    /// A stem carrying this flag (`NEEDAFFIX`) is a word only with an affix, never on its own.
+    need_affix: Option<char>,
+}
+
+/// The regular expression for a Hunspell affix condition. Hunspell's own syntax (literal characters, `.`, and bracket
+/// classes) is a subset of the `regex` crate's, and the Ukrainian pair goes further, writing conditions as regular
+/// expressions such as `(^|[^о])стертися`, which are read as written. The one construct `regex` lacks is look-around:
+/// that pair's `(?<!і)[з]ватися` is rewritten to the equivalent `(?:^|[^і])[з]ватися`, the form its neighbouring rows
+/// use. A negative look-behind of single characters is the only look-around rewritten; anything else is left for
+/// `Regex::new` to refuse with a clear message.
+fn condition_pattern(condition: &str) -> String {
+    let mut pattern = String::new();
+    let mut rest = condition;
+    while let Some(start) = rest.find("(?<!") {
+        let inner = &rest[start + 4..];
+        let Some(end) = inner.find(')') else { break };
+        let excluded = &inner[..end];
+        if excluded.is_empty() || excluded.contains(['[', ']', '(', '|', '\\', '^', '.']) {
+            break;
+        }
+        pattern.push_str(&rest[..start]);
+        pattern.push_str(&format!("(?:^|[^{excluded}])"));
+        rest = &inner[end + 1..];
+    }
+    pattern.push_str(rest);
+    pattern
+}
+
+/// Reads Hunspell flags as one character each. Single-character flags (the default and `FLAG UTF-8`) are kept as
+/// they are. Under `FLAG long`, as in the French pair, every flag is two characters; each distinct one is interned
+/// once as a character from the Unicode Private Use Area, so that stem flag sets, affix rows, and the flags reported
+/// by `SpellingEvidence::Affixed` keep one character per flag. `FLAG num` and `AF` aliases are not supported.
+struct FlagReader {
+    long: bool,
+    interned: HashMap<String, char>,
+}
+
+impl FlagReader {
+    const FIRST_PRIVATE: u32 = 0xE000;
+    const LAST_PRIVATE: u32 = 0xF8FF;
+
+    /// Find the flag encoding before the dictionary is read: the `FLAG` directive is in the affix file.
+    fn new(affixes: &str) -> Result<Self, String> {
+        let mut long = false;
+        for line in affixes.lines() {
+            let fields: Vec<_> = line.split_ascii_whitespace().collect();
+            if let ["FLAG", encoding] = fields.as_slice() {
+                if encoding.eq_ignore_ascii_case("long") {
+                    long = true;
+                } else if !encoding.eq_ignore_ascii_case("UTF-8") {
+                    return Err(format!(
+                        "Unsupported Hunspell flag encoding {encoding}; use single-character or long flags."
+                    ));
+                }
+            }
+        }
+        Ok(Self { long, interned: HashMap::new() })
+    }
+
+    /// A whole flag set, such as a dictionary entry's `S.()` under `FLAG long`, as one character per flag.
+    fn set(&mut self, flags: &str) -> Result<String, String> {
+        if !self.long {
+            return Ok(flags.to_owned());
+        }
+        let characters: Vec<char> = flags.chars().collect();
+        let mut set = String::new();
+        for pair in characters.chunks(2) {
+            let flag: String = pair.iter().collect();
+            set.push(self.intern(&flag)?);
+        }
+        Ok(set)
+    }
+
+    /// One flag, as named in an affix header or a directive such as `NEEDAFFIX`.
+    fn single(&mut self, flag: &str) -> Result<char, String> {
+        if self.long {
+            self.intern(flag)
+        } else {
+            flag.chars().next().ok_or_else(|| "Empty Hunspell flag.".to_owned())
+        }
+    }
+
+    fn intern(&mut self, flag: &str) -> Result<char, String> {
+        if let Some(&character) = self.interned.get(flag) {
+            return Ok(character);
+        }
+        let code = Self::FIRST_PRIVATE + self.interned.len() as u32;
+        if code > Self::LAST_PRIVATE {
+            return Err("The Hunspell pair declares more long flags than this reader can hold.".into());
+        }
+        let character = char::from_u32(code).expect("Private Use Area character");
+        self.interned.insert(flag.to_owned(), character);
+        Ok(character)
+    }
 }
 
 // Lookup carries dictionary-owned stems and flags without allocating an owned explanation for every query.
@@ -346,9 +445,12 @@ impl DictionaryData {
             prefixes: Affixes::default(),
             suffixes: Affixes::default(),
             conversions: Vec::new(),
+            ignored: Vec::new(),
             separators: Vec::new(),
             only_in_compound: None,
+            need_affix: None,
         };
+        let mut flag_reader = FlagReader::new(affixes)?;
 
         // Index stems and their flag sets. A slash escaped with a backslash is part of the word.
         // Leave the physical dictionary intact so its bundled attribution and source remain clear.
@@ -364,12 +466,13 @@ impl DictionaryData {
             if stem.chars().skip(1).any(char::is_uppercase) && stem.chars().any(char::is_lowercase) {
                 data.mixed_case.entry(stem.to_uppercase()).or_insert_with(|| stem.clone());
             }
-            data.stems.entry(stem).or_default().push(flags.to_owned());
+            let flags = flag_reader.set(flags)?;
+            data.stems.entry(stem).or_default().push(flags);
         }
 
-        // The bundled Hunspell files use single-character flags and one-step affixes, with
-        // cross-products where a prefix and suffix can co-exist. Other directives supply spelling
-        // suggestions or output typography, neither of which affects a wrap repair.
+        // Affixes apply in one step, with cross-products where a prefix and suffix can co-exist. Other directives
+        // supply spelling suggestions or output typography, neither of which affects a wrap repair. The flag
+        // encoding was settled by FlagReader before the dictionary was read.
         let mut crossing = HashMap::new();
         let mut conditions = HashMap::new();
         let mut declared_breaks = false;
@@ -379,22 +482,22 @@ impl DictionaryData {
                 ["SET", encoding] if !encoding.eq_ignore_ascii_case("UTF-8") => {
                     return Err(format!("Expected a UTF-8 Hunspell pair, found {encoding}."));
                 }
-                ["FLAG", encoding] if !encoding.eq_ignore_ascii_case("UTF-8") => {
-                    return Err(format!("Unsupported Hunspell flag encoding {encoding}; use single-character flags."));
-                }
                 ["ICONV", from, to, ..] => data.conversions.push((from.to_owned(), to.to_owned())),
+                ["IGNORE", characters] => data.ignored.extend(characters.chars()),
+                ["NEEDAFFIX", flag] => data.need_affix = Some(flag_reader.single(flag)?),
                 ["BREAK", count] if count.bytes().all(|ch| ch.is_ascii_digit()) => declared_breaks = true,
                 ["BREAK", sep] if !sep.bytes().all(|ch| ch.is_ascii_digit()) => {
                     data.separators.extend(sep.chars());
                 }
-                ["ONLYINCOMPOUND", flag] => data.only_in_compound = flag.chars().next(),
+                ["ONLYINCOMPOUND", flag] => data.only_in_compound = Some(flag_reader.single(flag)?),
                 [kind @ ("PFX" | "SFX"), flag, cross @ ("Y" | "N"), _] => {
                     crossing.insert((kind, flag), cross == "Y");
                 }
                 [kind @ ("PFX" | "SFX"), flag, strip, add, condition, ..] => {
                     let prefix = kind == "PFX";
                     let set = if prefix { &mut data.prefixes } else { &mut data.suffixes };
-                    let anchor = if prefix { format!("^(?:{condition})") } else { format!("(?:{condition})$") };
+                    let pattern = condition_pattern(condition);
+                    let anchor = if prefix { format!("^(?:{pattern})") } else { format!("(?:{pattern})$") };
                     let condition = match conditions.entry(anchor) {
                         Entry::Occupied(entry) => Arc::clone(entry.get()),
                         Entry::Vacant(entry) => {
@@ -402,10 +505,14 @@ impl DictionaryData {
                             Arc::clone(entry.insert(Arc::new(regex)))
                         }
                     };
+                    // A continuation class after a slash (`0/L'D'Q'` in the French pair) would allow a second affix
+                    // on the affixed form. This reader applies one step only, so it is set aside: such two-step forms
+                    // stay unrecognised rather than being misread with the class as part of the affix.
+                    let add = add.split_once('/').map_or(add, |(add, _)| add);
                     let add = if add == "0" { "" } else { add };
                     set.longest = set.longest.max(add.len());
                     set.by_edge.entry(add.to_owned()).or_default().push(Affix {
-                        flag: flag.chars().next().expect("dictionary flag"),
+                        flag: flag_reader.single(flag)?,
                         cross: crossing.get(&(kind, flag)).copied().unwrap_or(false),
                         strip: if strip == "0" { String::new() } else { strip.to_owned() },
                         condition,
@@ -423,6 +530,9 @@ impl DictionaryData {
 
     fn converted<'a>(&self, word: &'a str) -> Cow<'a, str> {
         let mut converted = Cow::Borrowed(word);
+        if converted.contains(self.ignored.as_slice()) {
+            converted = Cow::Owned(converted.chars().filter(|character| !self.ignored.contains(character)).collect());
+        }
         for (from, to) in &self.conversions {
             if converted.contains(from) {
                 converted = Cow::Owned(converted.replace(from, to));
@@ -440,6 +550,7 @@ impl DictionaryData {
             .iter()
             .any(|entry| {
                 !self.only_in_compound.is_some_and(|flag| entry.contains(flag))
+                    && !(flags.is_empty() && self.need_affix.is_some_and(|flag| entry.contains(flag)))
                     && flags.iter().all(|affix| entry.contains(affix.flag) && affix.condition.is_match(stem))
             })
             .then_some(stem)
@@ -664,7 +775,7 @@ mod tests {
         for (dictionary, affixes) in [
             ("<html>", "SET UTF-8"),
             ("1\na", "SET ISO8859-1"),
-            ("1\na", "FLAG long"),
+            ("1\na", "FLAG num"),
             ("1\na/S", "SFX S Y 1\nSFX S 0 s ["),
         ] {
             assert!(lexicon.add_hunspell(dictionary, affixes).is_err());
@@ -818,5 +929,40 @@ mod tests {
             data.analyse("unroot"),
             Some(SpellingEvidence::Affixed { stem: "root".into(), prefix: Some('P'), suffix: None })
         );
+    }
+
+    #[test]
+    fn long_flags_continuation_classes_need_affix_and_ignore() {
+        // FLAG long, as in the French pair: two-character flags, one interned character each. The continuation
+        // class after the slash is set aside, so `chats` is recognised through the single suffix step.
+        let affixes =
+            "SET UTF-8\nFLAG long\nNEEDAFFIX ()\nSFX S. Y 1\nSFX S. 0 s/L'D' [^sxz]\nPFX L' Y 1\nPFX L' 0 l' .";
+        let data = DictionaryData::read("3\nchat/S.L'\nchien/S.\nbase/()S.", affixes).unwrap();
+        let chats = data.analyse("chats");
+        let Some(SpellingEvidence::Affixed { stem, prefix: None, suffix: Some(suffix) }) = &chats else {
+            panic!("a long suffix flag was not applied: {chats:?}");
+        };
+        assert_eq!((stem.as_str(), u32::from(*suffix) >= 0xE000), ("chat", true));
+        assert!(data.analyse("l'chat").is_some(), "a long prefix flag was not applied");
+        assert_eq!(data.analyse("l'chien"), None, "a prefix flag was taken from a neighbouring pair of characters");
+        // A NEEDAFFIX stem is a word only with an affix.
+        assert_eq!(data.analyse("base"), None);
+        assert!(data.analyse("bases").is_some());
+        // An unsupported flag encoding is refused rather than misread.
+        assert!(DictionaryData::read("1\nchat/S.", "FLAG num\n").is_err());
+
+        // The Ukrainian pair writes conditions as regular expressions. Alternation is read as written, and a negative
+        // look-behind, which `regex` lacks, is rewritten: «зовуся» comes from «зватися» but not from «ізватися».
+        let affixes = "SET UTF-8\nSFX Z Y 2\nSFX Z ватися овуся (?<!і)[з]ватися\nSFX Z ти в (^|[^о])нести";
+        let data = DictionaryData::read("3\nзватися/Z\nізватися/Z\nнести/Z", affixes).unwrap();
+        assert!(data.analyse("зовуся").is_some());
+        assert_eq!(data.analyse("ізовуся"), None);
+        assert!(data.analyse("несв").is_some());
+        assert_eq!(super::condition_pattern("(?<!і)[з]ватися"), "(?:^|[^і])[з]ватися");
+        assert_eq!(super::condition_pattern("(^|[^о])x"), "(^|[^о])x");
+
+        // IGNORE removes the Ukrainian combining stress mark before lookup.
+        let data = DictionaryData::read("1\nмолоко", "SET UTF-8\nIGNORE \u{301}\n").unwrap();
+        assert!(data.analyse("моло\u{301}ко").is_some());
     }
 }

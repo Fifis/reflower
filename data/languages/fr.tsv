@@ -1,0 +1,293 @@
+# French language profile: the word lists that the reflow rules consult for French texts. Format and classes are
+# described in src/languages.rs; the English profile (en.tsv) is the model. One row per form: class<TAB>form.
+# Abbreviations are in lower case without their final full stop; a form with an inner space (p. ex) is written
+# as printed. These lists serve paragraph, word-join, and sentence-boundary decisions only. They do not correct
+# punctuation, spaces, quotation marks, or dashes, which is the work of Schik.
+# Sources for the abbreviations: Lexique des règles typographiques en usage à l'Imprimerie nationale; common usage.
+
+# Capitalised words that usually begin a sentence.
+starter	Le
+starter	La
+starter	Les
+starter	Un
+starter	Une
+starter	Des
+starter	Il
+starter	Elle
+starter	Ils
+starter	Elles
+starter	On
+starter	Nous
+starter	Vous
+starter	Je
+starter	Tu
+starter	Ce
+starter	Cette
+starter	Ces
+starter	Cet
+starter	Mais
+starter	Et
+starter	Puis
+starter	Alors
+starter	Ensuite
+starter	Enfin
+starter	Cependant
+starter	Pourtant
+starter	Toutefois
+starter	Néanmoins
+starter	Donc
+starter	Ainsi
+starter	Quand
+starter	Lorsque
+starter	Si
+starter	Dans
+starter	En
+starter	Au
+starter	Aux
+starter	À
+starter	Pour
+starter	Avec
+starter	Sur
+starter	Par
+starter	Comme
+starter	Après
+starter	Avant
+starter	Qui
+starter	Que
+starter	Quel
+starter	Quelle
+starter	Pourquoi
+starter	Comment
+starter	Où
+starter	Ici
+starter	Là
+
+# Starters strong enough to suggest a lost full stop at a line end.
+strong_starter	Le
+strong_starter	La
+strong_starter	Les
+strong_starter	Il
+strong_starter	Elle
+strong_starter	Ils
+strong_starter	Elles
+strong_starter	Ce
+strong_starter	Cette
+strong_starter	Puis
+strong_starter	Ensuite
+strong_starter	Cependant
+
+# Words that leave a clause incomplete at a line end.
+connector	et
+connector	ou
+connector	mais
+connector	car
+connector	donc
+connector	or
+connector	ni
+connector	que
+connector	qui
+connector	dont
+connector	de
+connector	du
+connector	des
+connector	à
+connector	au
+connector	aux
+connector	pour
+connector	avec
+connector	sans
+connector	dans
+connector	par
+connector	sur
+connector	sous
+connector	en
+connector	si
+connector	comme
+connector	quand
+connector	lorsque
+connector	puisque
+connector	le
+connector	la
+connector	les
+connector	un
+connector	une
+connector	ne
+
+# Conjunctions after a suspended hyphen («pré- et postopératoire»).
+suspension	et
+suspension	ou
+
+# Familiar endings: weak evidence that a wrap hyphen is discretionary (H_SUFFIX).
+suffix	tion
+suffix	tions
+suffix	sion
+suffix	sions
+suffix	ment
+suffix	ments
+suffix	ité
+suffix	ités
+suffix	isme
+suffix	ismes
+suffix	iste
+suffix	istes
+suffix	able
+suffix	ables
+suffix	ible
+suffix	ibles
+suffix	ique
+suffix	iques
+suffix	ance
+suffix	ances
+suffix	ence
+suffix	ences
+suffix	age
+suffix	ages
+
+# Left word parts that keep their hyphen («ex-ministre», «vice-président»).
+hyphen_prefix	ex
+hyphen_prefix	vice
+hyphen_prefix	non
+hyphen_prefix	demi
+hyphen_prefix	semi
+hyphen_prefix	mi
+
+# Right word parts that keep their hyphen: inverted pronouns and particles («dit-il», «celui-ci»).
+hyphen_suffix	il
+hyphen_suffix	elle
+hyphen_suffix	on
+hyphen_suffix	ils
+hyphen_suffix	elles
+hyphen_suffix	je
+hyphen_suffix	tu
+hyphen_suffix	nous
+hyphen_suffix	vous
+hyphen_suffix	t-il
+hyphen_suffix	t-elle
+hyphen_suffix	t-on
+hyphen_suffix	ce
+hyphen_suffix	ci
+hyphen_suffix	là
+hyphen_suffix	moi
+hyphen_suffix	toi
+hyphen_suffix	lui
+hyphen_suffix	leur
+hyphen_suffix	en
+hyphen_suffix	y
+
+# Titles, normally followed by a name.
+title	m
+title	mm
+title	mme
+title	mmes
+title	mlle
+title	mlles
+title	dr
+title	pr
+title	me
+title	mgr
+title	st
+title	ste
+
+# Reference abbreviations, normally followed by a number.
+reference	p
+reference	pp
+reference	fig
+reference	chap
+reference	vol
+reference	t
+reference	n
+reference	no
+reference	art
+reference	éd
+reference	sect
+reference	al
+
+# Abbreviations inside a sentence.
+connective	cf
+connective	c.-à-d
+connective	p. ex
+connective	env
+connective	ibid
+connective	id
+connective	op. cit
+connective	resp
+
+# Abbreviations that may or may not end a sentence.
+flexible	etc
+flexible	av
+flexible	apr
+flexible	j.-c
+flexible	s
+flexible	coll
+flexible	hab
+flexible	min
+flexible	max
+flexible	km
+flexible	cm
+flexible	mm
+flexible	kg
+flexible	env
+
+# Month abbreviations (mars, mai, juin, and août are not abbreviated).
+month	janv
+month	jan
+month	févr
+month	fév
+month	avr
+month	juil
+month	sept
+month	sep
+month	oct
+month	nov
+month	déc
+
+# Clause words and verb endings (P_HEADING, S_MISSING_TERMINAL): common finite forms of être, avoir, aller,
+# faire, dire, pouvoir, devoir; imperfect and simple-past endings, counted on words of more than four letters.
+clause_word	est
+clause_word	sont
+clause_word	était
+clause_word	étaient
+clause_word	a
+clause_word	ont
+clause_word	avait
+clause_word	avaient
+clause_word	fut
+clause_word	furent
+clause_word	sera
+clause_word	seront
+clause_word	dit
+clause_word	fit
+clause_word	eut
+clause_word	alla
+clause_word	vint
+clause_word	peut
+clause_word	doit
+clause_ending	ait
+clause_ending	aient
+clause_ending	èrent
+clause_ending	âmes
+clause_ending	îmes
+clause_ending	irent
+
+# Dialogue tags (S_DIALOGUE_TAG): after a closing quotation mark, a reporting verb, alone or after one of
+# these pronouns or a capitalised name, continues the sentence. Matched as written.
+reporting_subject	il
+reporting_subject	elle
+reporting_subject	ils
+reporting_subject	elles
+reporting_subject	je
+reporting_subject	on
+reporting_subject	nous
+reporting_subject	vous
+reporting_verb	dit
+reporting_verb	demanda
+reporting_verb	répondit
+reporting_verb	cria
+reporting_verb	s’écria
+reporting_verb	murmura
+reporting_verb	chuchota
+reporting_verb	ajouta
+reporting_verb	continua
+reporting_verb	pensa
+reporting_verb	écrivit
+reporting_verb	remarqua

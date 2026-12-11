@@ -1,3 +1,7 @@
 {
-  "packs": []
+  "packs": [
+    {"tag": "fr-FR", "label": {"en": "French", "fr": "français", "ru": "французский", "uk": "французька"}, "licence": "MPL 2.0 (Dicollecte 7.7); see README_fr_FR.txt", "dictionary": "fr-FR/fr_FR.dic", "affixes": "fr-FR/fr_FR.aff"},
+    {"tag": "ru-RU", "label": {"en": "Russian", "fr": "russe", "ru": "русский", "uk": "російська"}, "licence": "BSD-style, © 1997–2008 Alexander I. Lebedev; see README_ru_RU.txt", "dictionary": "ru-RU/ru_RU.dic", "affixes": "ru-RU/ru_RU.aff"},
+    {"tag": "uk-UA", "label": {"en": "Ukrainian", "fr": "ukrainien", "ru": "украинский", "uk": "українська"}, "licence": "MPL 1.1; see README_uk_UA.txt", "dictionary": "uk-UA/uk_UA.dic", "affixes": "uk-UA/uk_UA.aff"}
+  ]
 }

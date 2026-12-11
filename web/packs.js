@@ -42,8 +42,9 @@ export function packLabel(pack, locale) {
   return pack.label?.[locale] ?? pack.label?.en ?? pack.tag;
 }
 
-// Add one radio button per pack to the dictionary fieldset, after the built-in choices. Text is inserted as text.
-export function addPackChoices(fieldset, packs, locale) {
+// Add one radio button per pack to the dictionary fieldset, before `before` (the generic choice, which stays last) or
+// at the end when it is absent. Text is inserted as text.
+export function addPackChoices(fieldset, packs, locale, before = null) {
   for (const pack of packs) {
     const input = document.createElement('input');
     input.type = 'radio';
@@ -51,7 +52,7 @@ export function addPackChoices(fieldset, packs, locale) {
     input.value = pack.tag;
     const label = document.createElement('label');
     label.append(input, ' ', packLabel(pack, locale));
-    fieldset.append(label);
+    fieldset.insertBefore(label, before);
   }
 }
 

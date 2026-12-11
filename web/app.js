@@ -18,16 +18,12 @@ try {
   const review = document.getElementById('ocr-review');
   const configuration = new ReflowOptions();
   const flags = new Map(Array.from(settings.querySelectorAll('input[type="checkbox"]'), input => [input.name, input]));
-  // The International page serves texts in any language, so it starts without an English dictionary.
-  if (document.documentElement.dataset.locale === 'int') {
-    settings.querySelector('input[name="language"][value="NONE"]').checked = true;
-  }
-
   // Dictionaries beyond the bundled English pair are listed in packs/packs.json and fetched when first chosen (D1).
   const pageLanguage = document.documentElement.lang;
   const packs = new Map((await listPacks()).map(pack => [pack.tag, pack]));
-  const dictionaries = settings.querySelector('input[name="language"]').closest('fieldset');
-  addPackChoices(dictionaries, [...packs.values()], pageLanguage);
+  const genericChoice = settings.querySelector('input[name="language"][value="NONE"]');
+  const dictionaries = genericChoice.closest('fieldset');
+  addPackChoices(dictionaries, [...packs.values()], pageLanguage, genericChoice.closest('label'));
   const loadedPacks = new Map();
   const fetchPack = async pack => {
     const name = packLabel(pack, pageLanguage);
@@ -45,6 +41,17 @@ try {
     if (pack && !loadedPacks.has(pack.tag)) fetchPack(pack);
   });
   let activeDictionary = null;
+
+  // The interface language chooses the initial dictionary; the International page serves texts in any language and
+  // starts with the generic choice. If a page's pack is missing from the list, it starts with the generic choice
+  // rather than with an English dictionary. The chosen pack is fetched at once, so that the first press of Process
+  // need not wait for it; the reader may still choose any other dictionary.
+  const dictionaryForLocale = { en: 'en-GB', fr: 'fr-FR', ru: 'ru-RU', uk: 'uk-UA', int: 'NONE' };
+  const initialTag = dictionaryForLocale[document.documentElement.dataset.locale] ?? 'en-GB';
+  const initialChoice = Array.from(settings.querySelectorAll('input[name="language"]'))
+    .find(input => input.value === initialTag) ?? genericChoice;
+  initialChoice.checked = true;
+  if (packs.has(initialChoice.value)) fetchPack(packs.get(initialChoice.value));
 
   // DelSp only applies to flowed text. Preserve the checkbox value if the reader switches back to flowed input.
   // This adjusts the controls immediately but leaves the output alone until the reader presses Process.
@@ -79,9 +86,16 @@ try {
     configuration.set_flag('markdown', chosenFormat() === 'markdown');
     // «NONE» processes any language without spelling evidence; en-GB and en-US choose a bundled dictionary; any other
     // value is a fetched pack. The dictionary is replaced only when the choice changes, so a pack is parsed once.
+    // The same choice sets the language whose word lists the rules consult (data/languages/); a pack for a language
+    // without such lists (one added to packs.json later) is processed with the generic rules.
     const language = settings.querySelector('input[name="language"]:checked').value;
     if (language !== activeDictionary) {
       let hyphenation;
+      try {
+        configuration.set_language(language);
+      } catch {
+        configuration.set_language('und');
+      }
       if (language === 'NONE') {
         configuration.use_no_dictionary();
       } else if (packs.has(language)) {
@@ -92,10 +106,16 @@ try {
           fetchPack(packs.get(language));
           throw new Error(`Dictionary pack ${language} is not loaded.`);
         }
-        configuration.set_hunspell_dictionary(contents.dictionary, contents.affixes, []);
-        hyphenation = contents.hyphenation ?? undefined;
+        try {
+          configuration.set_hunspell_dictionary(contents.dictionary, contents.affixes, []);
+          hyphenation = contents.hyphenation ?? undefined;
+        } catch (error) {
+          // A pair the recogniser cannot read (an unsupported flag encoding, say) must not stop processing: the text
+          // is reflowed without spelling evidence, as with the generic choice, and the journal says so once.
+          log(t('pack-unsupported', { name: packLabel(packs.get(language), pageLanguage), error }));
+          configuration.use_no_dictionary();
+        }
       } else {
-        configuration.set_language(language);
         configuration.use_bundled_dictionary();
       }
       configuration.set_hyphenation(hyphenation);

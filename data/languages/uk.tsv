@@ -1,0 +1,272 @@
+# Ukrainian language profile: the word lists that the reflow rules consult for Ukrainian texts. Format and classes are
+# described in src/languages.rs; the English profile (en.tsv) is the model. One row per form: class<TAB>form.
+# Abbreviations are in lower case without their final full stop; a form with an inner space (т. зв) is written
+# as printed. These lists serve paragraph, word-join, and sentence-boundary decisions only. They do not correct
+# punctuation, spaces, quotation marks, or dashes, which is the work of Schik.
+# Sources for the abbreviations: Український правопис (2019); ДСТУ 3582:2013; common usage.
+
+# Capitalised words that usually begin a sentence.
+starter	Я
+starter	Він
+starter	Вона
+starter	Воно
+starter	Вони
+starter	Ми
+starter	Ви
+starter	Це
+starter	Цей
+starter	Ця
+starter	Ці
+starter	Той
+starter	Але
+starter	І
+starter	А
+starter	Однак
+starter	Проте
+starter	Потім
+starter	Тоді
+starter	Коли
+starter	Якщо
+starter	Хоча
+starter	Після
+starter	Перед
+starter	Так
+starter	Тому
+starter	Отже
+starter	Нарешті
+starter	Що
+starter	Хто
+starter	Чому
+starter	Як
+starter	Де
+starter	Тут
+starter	Там
+starter	Спочатку
+starter	Раптом
+starter	Його
+starter	Її
+starter	Їх
+starter	В
+starter	У
+starter	На
+starter	По
+starter	З
+starter	До
+starter	Для
+starter	При
+starter	Від
+
+# Starters strong enough to suggest a lost full stop at a line end.
+strong_starter	Він
+strong_starter	Вона
+strong_starter	Вони
+strong_starter	Ми
+strong_starter	Це
+strong_starter	Потім
+strong_starter	Тоді
+strong_starter	Однак
+strong_starter	Проте
+strong_starter	Але
+
+# Words that leave a clause incomplete at a line end.
+connector	і
+connector	й
+connector	та
+connector	а
+connector	але
+connector	або
+connector	чи
+connector	що
+connector	як
+connector	щоб
+connector	якщо
+connector	коли
+connector	хоча
+connector	бо
+connector	в
+connector	у
+connector	на
+connector	з
+connector	із
+connector	зі
+connector	до
+connector	від
+connector	для
+connector	по
+connector	при
+connector	без
+connector	під
+connector	над
+connector	за
+connector	про
+connector	не
+connector	ні
+
+# Conjunctions after a suspended hyphen («північно- та південноамериканський»).
+suspension	і
+suspension	й
+suspension	та
+suspension	або
+suspension	чи
+
+# Familiar endings: weak evidence that a wrap hyphen is discretionary (H_SUFFIX).
+suffix	ість
+suffix	ості
+suffix	ення
+suffix	ання
+suffix	ський
+suffix	ська
+suffix	ське
+suffix	ські
+suffix	ство
+suffix	ства
+suffix	ція
+suffix	ції
+suffix	ння
+
+# Left word parts that keep their hyphen («будь-хто», «казна-що», «віце-прем’єр»).
+hyphen_prefix	будь
+hyphen_prefix	казна
+hyphen_prefix	хтозна
+hyphen_prefix	бозна
+hyphen_prefix	екс
+hyphen_prefix	віце
+hyphen_prefix	обер
+hyphen_prefix	унтер
+hyphen_prefix	лейб
+
+# Right word parts that keep their hyphen («хто-небудь», «все-таки», «якось-то»).
+hyphen_suffix	то
+hyphen_suffix	небудь
+hyphen_suffix	таки
+hyphen_suffix	бо
+hyphen_suffix	от
+
+# Titles and name-bound abbreviations, normally followed by a name.
+title	ім
+title	св
+title	проф
+title	акад
+title	доц
+title	ген
+
+# Reference abbreviations, normally followed by a number.
+reference	с
+reference	стор
+reference	т
+reference	розд
+reference	рис
+reference	табл
+reference	п
+reference	ст
+reference	ч
+reference	вип
+reference	вид
+
+# Abbreviations inside a sentence.
+connective	т. зв
+connective	т.зв
+connective	див
+connective	напр
+connective	пор
+
+# Abbreviations that may or may not end a sentence.
+flexible	т. д
+flexible	т.д
+flexible	т. п
+flexible	т.п
+flexible	ін
+flexible	р
+flexible	рр
+flexible	грн
+flexible	коп
+flexible	тис
+flexible	млн
+flexible	млрд
+flexible	км
+flexible	кг
+flexible	хв
+flexible	н. е
+flexible	н.е
+
+# Month abbreviations.
+month	січ
+month	лют
+month	бер
+month	квіт
+month	кві
+month	трав
+month	тра
+month	черв
+month	чер
+month	лип
+month	серп
+month	сер
+month	вер
+month	жовт
+month	жов
+month	лист
+month	лис
+month	груд
+month	гру
+
+# Clause words and verb endings (P_HEADING, S_MISSING_TERMINAL): forms of бути and стати; past-tense and
+# reflexive endings, counted on words of more than four letters.
+clause_word	був
+clause_word	була
+clause_word	було
+clause_word	були
+clause_word	є
+clause_word	буде
+clause_word	будуть
+clause_word	став
+clause_word	стала
+clause_word	стало
+clause_word	стали
+clause_word	може
+clause_word	можуть
+clause_ending	ла
+clause_ending	ло
+clause_ending	ли
+clause_ending	вся
+clause_ending	лася
+clause_ending	лося
+clause_ending	лися
+clause_ending	ється
+clause_ending	иться
+
+# Dialogue tags (S_DIALOGUE_TAG): after a closing quotation mark, a reporting verb, alone or after one of
+# these pronouns or a capitalised name, continues the sentence. Matched as written.
+reporting_subject	він
+reporting_subject	вона
+reporting_subject	вони
+reporting_subject	я
+reporting_subject	ми
+reporting_subject	ви
+reporting_verb	сказав
+reporting_verb	сказала
+reporting_verb	сказали
+reporting_verb	спитав
+reporting_verb	спитала
+reporting_verb	спитали
+reporting_verb	запитав
+reporting_verb	запитала
+reporting_verb	відповів
+reporting_verb	відповіла
+reporting_verb	відповіли
+reporting_verb	крикнув
+reporting_verb	крикнула
+reporting_verb	прошепотів
+reporting_verb	прошепотіла
+reporting_verb	вигукнув
+reporting_verb	вигукнула
+reporting_verb	додав
+reporting_verb	додала
+reporting_verb	продовжив
+reporting_verb	продовжила
+reporting_verb	подумав
+reporting_verb	подумала
+reporting_verb	написав
+reporting_verb	написала
+reporting_verb	зауважив
+reporting_verb	зауважила

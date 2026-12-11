@@ -1,0 +1,283 @@
+# Russian language profile: the word lists that the reflow rules consult for Russian texts. Format and classes are
+# described in src/languages.rs; the English profile (en.tsv) is the model. One row per form: class<TAB>form.
+# Abbreviations are in lower case without their final full stop; a form with an inner space (т. е) is written
+# as printed. These lists serve paragraph, word-join, and sentence-boundary decisions only. They do not correct
+# punctuation, spaces, quotation marks, or dashes, which is the work of Schik.
+# Sources for the abbreviations: Правила русской орфографии и пунктуации (2006); ГОСТ 7.0.12-2011; common usage.
+
+# Capitalised words that usually begin a sentence.
+starter	Я
+starter	Он
+starter	Она
+starter	Оно
+starter	Они
+starter	Мы
+starter	Вы
+starter	Это
+starter	Этот
+starter	Эта
+starter	Эти
+starter	Тот
+starter	Та
+starter	Те
+starter	Но
+starter	И
+starter	А
+starter	Однако
+starter	Затем
+starter	Потом
+starter	Тогда
+starter	Когда
+starter	Если
+starter	Хотя
+starter	После
+starter	Перед
+starter	Так
+starter	Поэтому
+starter	Впрочем
+starter	Кроме
+starter	Наконец
+starter	Что
+starter	Кто
+starter	Почему
+starter	Как
+starter	Где
+starter	Здесь
+starter	Там
+starter	Сначала
+starter	Вдруг
+starter	Его
+starter	Её
+starter	Их
+starter	В
+starter	На
+starter	По
+starter	С
+starter	К
+starter	О
+starter	У
+starter	Из
+starter	За
+starter	Для
+starter	При
+
+# Starters strong enough to suggest a lost full stop at a line end.
+strong_starter	Он
+strong_starter	Она
+strong_starter	Они
+strong_starter	Мы
+strong_starter	Это
+strong_starter	Затем
+strong_starter	Потом
+strong_starter	Тогда
+strong_starter	Однако
+strong_starter	Но
+
+# Words that leave a clause incomplete at a line end.
+connector	и
+connector	а
+connector	но
+connector	или
+connector	либо
+connector	что
+connector	как
+connector	чтобы
+connector	если
+connector	когда
+connector	хотя
+connector	потому
+connector	в
+connector	во
+connector	на
+connector	с
+connector	со
+connector	к
+connector	ко
+connector	о
+connector	об
+connector	у
+connector	из
+connector	за
+connector	для
+connector	по
+connector	от
+connector	до
+connector	при
+connector	без
+connector	под
+connector	над
+connector	не
+connector	ни
+
+# Conjunctions after a suspended hyphen («северо- и южноамериканский»).
+suspension	и
+suspension	или
+suspension	либо
+suspension	а
+
+# Familiar endings: weak evidence that a wrap hyphen is discretionary (H_SUFFIX).
+suffix	ость
+suffix	ости
+suffix	ение
+suffix	ения
+suffix	ание
+suffix	ания
+suffix	ский
+suffix	ская
+suffix	ское
+suffix	ские
+suffix	ство
+suffix	ства
+suffix	ция
+suffix	ции
+suffix	тель
+suffix	ние
+suffix	ния
+
+# Left word parts that keep their hyphen («кое-где», «вице-президент»).
+hyphen_prefix	кое
+hyphen_prefix	кой
+hyphen_prefix	экс
+hyphen_prefix	вице
+hyphen_prefix	обер
+hyphen_prefix	унтер
+hyphen_prefix	лейб
+
+# Right word parts that keep their hyphen («кто-то», «кто-нибудь», «всё-таки»).
+hyphen_suffix	то
+hyphen_suffix	либо
+hyphen_suffix	нибудь
+hyphen_suffix	ка
+hyphen_suffix	таки
+hyphen_suffix	де
+
+# Titles and name-bound abbreviations, normally followed by a name.
+title	им
+title	св
+title	проф
+title	акад
+title	ген
+title	тов
+title	гр
+
+# Reference abbreviations, normally followed by a number.
+reference	с
+reference	стр
+reference	т
+reference	гл
+reference	рис
+reference	табл
+reference	п
+reference	ст
+reference	ч
+reference	вып
+reference	изд
+reference	разд
+
+# Abbreviations inside a sentence.
+connective	т. е
+connective	т.е
+connective	т. к
+connective	т.к
+connective	т. н
+connective	т.н
+connective	напр
+connective	см
+connective	ср
+connective	вкл
+connective	искл
+
+# Abbreviations that may or may not end a sentence.
+flexible	т. д
+flexible	т.д
+flexible	т. п
+flexible	т.п
+flexible	др
+flexible	пр
+flexible	г
+flexible	гг
+flexible	в
+flexible	вв
+flexible	руб
+flexible	коп
+flexible	тыс
+flexible	млн
+flexible	млрд
+flexible	км
+flexible	кг
+flexible	мин
+flexible	сек
+flexible	н. э
+flexible	н.э
+
+# Month abbreviations.
+month	янв
+month	февр
+month	фев
+month	апр
+month	авг
+month	сент
+month	сен
+month	окт
+month	нояб
+month	ноя
+month	дек
+
+# Clause words and verb endings (P_HEADING, S_MISSING_TERMINAL): forms of быть and стать; past-tense and
+# reflexive endings, counted on words of more than four letters.
+clause_word	был
+clause_word	была
+clause_word	было
+clause_word	были
+clause_word	есть
+clause_word	будет
+clause_word	будут
+clause_word	стал
+clause_word	стала
+clause_word	стало
+clause_word	стали
+clause_word	может
+clause_word	могут
+clause_ending	ла
+clause_ending	ло
+clause_ending	ли
+clause_ending	лся
+clause_ending	лась
+clause_ending	лось
+clause_ending	лись
+clause_ending	ется
+clause_ending	ится
+
+# Dialogue tags (S_DIALOGUE_TAG): after a closing quotation mark, a reporting verb, alone or after one of
+# these pronouns or a capitalised name, continues the sentence. Matched as written.
+reporting_subject	он
+reporting_subject	она
+reporting_subject	они
+reporting_subject	я
+reporting_subject	мы
+reporting_subject	вы
+reporting_verb	сказал
+reporting_verb	сказала
+reporting_verb	сказали
+reporting_verb	спросил
+reporting_verb	спросила
+reporting_verb	спросили
+reporting_verb	ответил
+reporting_verb	ответила
+reporting_verb	ответили
+reporting_verb	крикнул
+reporting_verb	крикнула
+reporting_verb	прошептал
+reporting_verb	прошептала
+reporting_verb	воскликнул
+reporting_verb	воскликнула
+reporting_verb	добавил
+reporting_verb	добавила
+reporting_verb	продолжил
+reporting_verb	продолжила
+reporting_verb	подумал
+reporting_verb	подумала
+reporting_verb	написал
+reporting_verb	написала
+reporting_verb	заметил
+reporting_verb	заметила

@@ -1,0 +1,285 @@
+# English language profile: the word lists that the reflow rules consult for English texts (British and American).
+# Moved unchanged from the code (sentences.rs, sentence_abbreviations.rs, roadmap.rs, hyphens.rs); see the format
+# and the meaning of each class in src/languages.rs. One row per form: class<TAB>form. Lines starting with # and
+# empty lines are ignored. Abbreviations are given in lower case without their final full stop.
+
+# Capitalised words that usually begin a sentence (S_ORTHOGRAPHIC and related sentence evidence).
+starter	I
+starter	He
+starter	She
+starter	It
+starter	We
+starter	They
+starter	You
+starter	The
+starter	This
+starter	That
+starter	These
+starter	Those
+starter	There
+starter	Here
+starter	Then
+starter	However
+starter	Nevertheless
+starter	But
+starter	And
+starter	Moreover
+starter	Therefore
+starter	Thus
+starter	Meanwhile
+starter	Although
+starter	When
+starter	After
+starter	Before
+starter	If
+starter	For
+starter	In
+starter	On
+starter	At
+starter	As
+starter	A
+starter	An
+starter	What
+starter	Who
+starter	Why
+starter	How
+starter	Next
+starter	Instead
+starter	Finally
+
+# Starters strong enough to suggest a lost full stop at a line end (S_MISSING_TERMINAL).
+strong_starter	The
+strong_starter	This
+strong_starter	That
+strong_starter	He
+strong_starter	She
+strong_starter	It
+strong_starter	They
+strong_starter	We
+strong_starter	Then
+strong_starter	However
+
+# Words that leave a clause incomplete at a line end, so no full stop is missing there (lower case).
+connector	and
+connector	as
+connector	because
+connector	but
+connector	for
+connector	from
+connector	if
+connector	of
+connector	or
+connector	that
+connector	to
+connector	until
+connector	with
+
+# Conjunctions after a suspended hyphen: «pre- and post-bloom» keeps hyphen and space (H_SUSPENDED).
+suspension	and
+suspension	or
+suspension	to
+suspension	but
+
+# Familiar word endings: weak evidence that a wrap hyphen is discretionary (H_SUFFIX, aggressive).
+suffix	ation
+suffix	isation
+suffix	ization
+suffix	tion
+suffix	sion
+suffix	ment
+suffix	ness
+suffix	able
+suffix	ible
+suffix	ically
+suffix	ology
+suffix	graphy
+suffix	ing
+suffix	edly
+suffix	ously
+suffix	ity
+suffix	ism
+suffix	ist
+suffix	ive
+suffix	less
+suffix	ful
+suffix	ance
+suffix	ence
+suffix	ally
+suffix	ly
+
+# Title abbreviations, normally followed by a name (S_TITLE).
+title	mr
+title	mrs
+title	ms
+title	mx
+title	dr
+title	prof
+title	rev
+title	hon
+title	sr
+title	jr
+title	st
+title	gen
+title	col
+title	lt
+title	sgt
+title	capt
+title	rep
+title	sen
+title	gov
+title	pres
+title	fr
+title	br
+title	messrs
+title	mme
+title	mlle
+
+# Reference abbreviations, normally followed by a number (S_REFERENCE).
+reference	fig
+reference	figs
+reference	eq
+reference	eqs
+reference	no
+reference	nos
+reference	vol
+reference	vols
+reference	pp
+reference	p
+reference	ch
+reference	chap
+reference	sec
+reference	secs
+reference	art
+reference	arts
+reference	ref
+reference	refs
+reference	tab
+reference	ex
+reference	app
+reference	para
+reference	pt
+reference	pts
+reference	line
+reference	l
+reference	ll
+
+# Connective abbreviations inside a sentence (S_CONNECTIVE, S_ABBREVIATION_INTERNAL).
+connective	e.g
+connective	i.e
+connective	viz
+connective	cf
+connective	vs
+connective	v
+connective	sc
+connective	et al
+connective	al
+connective	ca
+connective	approx
+
+# Abbreviations that may or may not end a sentence (S_ABBREVIATION); months are added to these.
+flexible	etc
+flexible	inc
+flexible	ltd
+flexible	corp
+flexible	co
+flexible	assn
+flexible	dept
+flexible	univ
+flexible	ave
+flexible	blvd
+flexible	rd
+flexible	misc
+flexible	est
+flexible	a.m
+flexible	p.m
+flexible	u.s
+flexible	u.k
+flexible	u.s.a
+flexible	ph.d
+flexible	m.d
+flexible	b.c
+flexible	a.d
+flexible	mon
+flexible	tue
+flexible	wed
+flexible	thu
+flexible	fri
+flexible	sat
+flexible	sun
+flexible	in
+flexible	ft
+flexible	oz
+flexible	lb
+flexible	lbs
+flexible	min
+flexible	hr
+flexible	hrs
+flexible	cm
+flexible	mm
+flexible	km
+flexible	m
+flexible	s
+flexible	sq
+flexible	cu
+
+# Month abbreviations (S_MONTH, S_MONTH_BEFORE_CAPITAL).
+month	jan
+month	feb
+month	mar
+month	apr
+month	jun
+month	jul
+month	aug
+month	sep
+month	sept
+month	oct
+month	nov
+month	dec
+
+# Clause words and verb endings: a line with one of them among its second to eighth words reads as a clause
+# (P_HEADING, S_MISSING_TERMINAL); an ending counts on words of more than four letters.
+clause_word	is
+clause_word	are
+clause_word	was
+clause_word	were
+clause_word	has
+clause_word	have
+clause_word	had
+clause_word	said
+clause_word	went
+clause_word	saw
+clause_word	will
+clause_word	can
+clause_word	could
+clause_word	must
+clause_word	does
+clause_word	did
+clause_word	felt
+clause_word	grew
+clause_word	left
+clause_word	took
+clause_word	began
+clause_ending	ed
+
+# Dialogue tags (S_DIALOGUE_TAG): after a closing quotation mark, a reporting verb, alone or after one of
+# these pronouns or a capitalised name, continues the sentence. Matched as written.
+reporting_subject	he
+reporting_subject	she
+reporting_subject	they
+reporting_subject	I
+reporting_subject	we
+reporting_subject	you
+reporting_verb	said
+reporting_verb	asked
+reporting_verb	replied
+reporting_verb	answered
+reporting_verb	cried
+reporting_verb	shouted
+reporting_verb	whispered
+reporting_verb	exclaimed
+reporting_verb	added
+reporting_verb	continued
+reporting_verb	murmured
+reporting_verb	thought
+reporting_verb	wrote
+reporting_verb	remarked

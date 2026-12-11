@@ -25,8 +25,22 @@
   <link data-trunk rel="copy-file" href="editor.js">
   <link data-trunk rel="copy-file" href="packs.js">
   <link data-trunk rel="copy-dir" href="packs">
+  <!-- The French, Russian, and Ukrainian dictionaries stay in data/ (see data/DICTIONARIES.md); each pair travels
+       with the README that carries its licence, and is fetched only when chosen (packs/packs.json). -->
+  <link data-trunk rel="copy-file" href="../data/fr_FR.dic" data-target-path="packs/fr-FR">
+  <link data-trunk rel="copy-file" href="../data/fr_FR.aff" data-target-path="packs/fr-FR">
+  <link data-trunk rel="copy-file" href="../data/README_fr_FR.txt" data-target-path="packs/fr-FR">
+  <link data-trunk rel="copy-file" href="../data/ru_RU.dic" data-target-path="packs/ru-RU">
+  <link data-trunk rel="copy-file" href="../data/ru_RU.aff" data-target-path="packs/ru-RU">
+  <link data-trunk rel="copy-file" href="../data/README_ru_RU.txt" data-target-path="packs/ru-RU">
+  <link data-trunk rel="copy-file" href="../data/uk_UA.dic" data-target-path="packs/uk-UA">
+  <link data-trunk rel="copy-file" href="../data/uk_UA.aff" data-target-path="packs/uk-UA">
+  <link data-trunk rel="copy-file" href="../data/README_uk_UA.txt" data-target-path="packs/uk-UA">
   <link data-trunk rel="copy-file" href="static/test.txt" data-target-path="static">
   <link data-trunk rel="copy-file" href="static/test-paragon.txt" data-target-path="static">
+  <link data-trunk rel="copy-file" href="static/test-fr.txt" data-target-path="static">
+  <link data-trunk rel="copy-file" href="static/test-ru.txt" data-target-path="static">
+  <link data-trunk rel="copy-file" href="static/test-uk.txt" data-target-path="static">
   <script type="module" src="./app.js"></script>
   {{@messages}}
   {{@analytics}}
@@ -39,19 +53,15 @@
   <noscript><p>{{noscript}}</p></noscript>
 
   <!-- The skeleton shared by the triad (shared/triad.css): two panes, Process, summary, options, journal. Icons are
-       drawn inline: two overlapping rectangles for copying, a triangle for running. The panes hold English text in
-       every interface language; the rule catalogue and the engine's notices stay English. -->
+       drawn inline: two overlapping rectangles for copying, a triangle for running. The input pane starts with the
+       page's own sample (example.input: the opening of Kafka's «Die Verwandlung» in the page's language, German on
+       the International page), with the dictionary of that language preselected; the rule catalogue and the
+       engine's notices stay English. -->
   <main class="workspace">
     <section class="pane pane-input">
       <div class="pane-header"><label for="input">{{pane.input}}</label>
         <button id="load-test-data" type="button" disabled title="{{sample.title}}">{{sample}}</button></div>
-      <textarea id="input" class="pane-text" lang="en" spellcheck="false" wrap="soft">At noon the clouds lifted over the harbour.
-A boat with an inter-
-national crew crossed the channel and turned
-towards the quay. The bells rang from the shore.
-
-By evening the boats had come in. We watched the
-last light fade behind the headland.</textarea>
+      <textarea id="input" class="pane-text" lang="{{sample.lang}}" spellcheck="false" wrap="soft">{{example.input}}</textarea>
       <!-- Plain text and Markdown are implemented; HTML and LaTeX are announced and cannot be selected yet. The reflower
            converts nothing between formats, so the input and output choices move together (app.js). -->
       <fieldset class="formats">
@@ -65,7 +75,7 @@ last light fade behind the headland.</textarea>
     <section class="pane pane-output">
       <div class="pane-header"><span>{{pane.output}}</span>
         <button id="copy" type="button" class="with-icon" disabled title="{{copy.title}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.5"/><path d="M10.25 4V2.75a1 1 0 0 0-1-1h-6.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1H4"/></svg> {{copy}}</button></div>
-      <textarea id="output" class="pane-text" lang="en" readonly spellcheck="false" wrap="soft" aria-label="{{pane.output}}"></textarea>
+      <textarea id="output" class="pane-text" lang="{{sample.lang}}" readonly spellcheck="false" wrap="soft" aria-label="{{pane.output}}"></textarea>
       <fieldset class="formats">
         <legend>{{formats.output}}</legend>
         <label><input type="radio" name="output-format" value="plain" checked> {{format.plain}}</label>
@@ -97,8 +107,9 @@ last light fade behind the headland.</textarea>
           <legend>{{options.language}}</legend>
           <label><input type="radio" name="language" value="en-GB" checked> {{language.uk}}</label>
           <label><input type="radio" name="language" value="en-US"> {{language.usa}}</label>
+          <!-- Dictionaries fetched on demand (packs/packs.json) are inserted here by packs.js, before the generic choice,
+               and app.js checks the one that matches the interface language. -->
           <label><input type="radio" name="language" value="NONE"> {{language.none}}</label>
-          <!-- Dictionaries fetched on demand (packs/packs.json) are added here by packs.js. -->
         </fieldset>
         <fieldset>
           <legend>{{options.processing}}</legend>
@@ -133,7 +144,8 @@ last light fade behind the headland.</textarea>
 
   <!-- About the tool (UNIFY §5.5, decision D14): static text in the page's language for readers, search engines, and
        AI systems, which read the served HTML without running scripts. The example keeps the language of the texts
-       the tool processes; its output is that of the current build with the default options. -->
+       the tool processes; its output is that of the current build with the default options and the page's dictionary,
+       which tests/page.rs (page_examples_are_the_engines_output) checks for every language. -->
   <section class="about" aria-labelledby="about-heading">
     <h2 id="about-heading">{{about.heading}}</h2>
     <p>{{about.1}}</p>
@@ -142,13 +154,8 @@ last light fade behind the headland.</textarea>
     <p>{{about.4}}</p>
     <h3>{{example.heading}}</h3>
     <div class="example">
-      <figure><figcaption>{{example.before}}</figcaption><pre lang="en">At noon the clouds lifted over the harbour.
-A boat with an inter-
-national crew crossed the channel and turned
-towards the quay. The bells rang from the shore.</pre></figure>
-      <figure><figcaption>{{example.after}}</figcaption><pre lang="en">At noon the clouds lifted over the harbour.
-A boat with an international crew crossed the channel and turned towards the quay.
-The bells rang from the shore.</pre></figure>
+      <figure><figcaption>{{example.before}}</figcaption><pre lang="{{sample.lang}}">{{example.input}}</pre></figure>
+      <figure><figcaption>{{example.after}}</figcaption><pre lang="{{sample.lang}}">{{example.output}}</pre></figure>
     </div>
   </section>
 

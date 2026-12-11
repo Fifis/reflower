@@ -252,7 +252,7 @@ fn lexical(
 
     // Preserve the space in suspended compounds before weighing any competing complete spelling.
     if petals.has("H_SUSPENDED")
-        && matches!(&lower[..], "and" | "or" | "to" | "but")
+        && petals.profile().is_suspension(&lower)
         && (left_known || left.chars().take(2).count() > 1)
     {
         return Some(("H_SUSPENDED", "space", None));
@@ -299,36 +299,13 @@ fn lexical(
     // Two accepted fragments can make a new compound. Pattern and suffix guesses require that
     // neither complete spelling was recognised, and are weaker than any of the lexical evidence.
     let unfamiliar = !joined && !hyphenated;
-    let suffix = matches!(
-        &lower[..],
-        "ation"
-            | "isation"
-            | "ization"
-            | "tion"
-            | "sion"
-            | "ment"
-            | "ness"
-            | "able"
-            | "ible"
-            | "ically"
-            | "ology"
-            | "graphy"
-            | "ing"
-            | "edly"
-            | "ously"
-            | "ity"
-            | "ism"
-            | "ist"
-            | "ive"
-            | "less"
-            | "ful"
-            | "ance"
-            | "ence"
-            | "ally"
-            | "ly"
-    );
+    let suffix = petals.profile().is_suffix(&lower);
+    // A word part that keeps its hyphen in this language (Russian «кое-», «-нибудь»; French «-t-il») makes a compound
+    // as surely as two recognised words, provided that a dictionary has rejected the joined spelling: «мес-то» joins
+    // as «место», whereas «кто-то» keeps its hyphen. Without spelling evidence the particle proves nothing.
+    let particle = known[0] == Some(false) && petals.profile().keeps_hyphen(&lowercase_spelling(left), &lower);
     [
-        ("H_COMPOUND", both_fragments, "retain"),
+        ("H_COMPOUND", both_fragments || particle, "retain"),
         ("H_PATTERN", unfamiliar && pattern == Some(true), "drop"),
         ("H_SUFFIX", unfamiliar && suffix, "drop"),
         ("H_UNKNOWN", true, "retain"),

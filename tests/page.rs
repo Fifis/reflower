@@ -26,7 +26,7 @@ const EUPL_LINK: &str =
 /// Files that the page fetches or imports at run time and that Trunk must therefore copy into dist/.
 const COPIED: &[&str] =
     &["app.js", "editor.js", "shared/wasm-ready.js", "shared/journal.js", "shared/i18n.js", "static/test.txt",
-      "static/test-paragon.txt"];
+      "static/test-paragon.txt", "static/test-fr.txt", "static/test-ru.txt", "static/test-uk.txt"];
 
 
 fn read(relative: &str) -> String {
@@ -210,6 +210,29 @@ fn every_runtime_file_is_copied_by_trunk() {
     }
 }
 
+/// The French, Russian, and Ukrainian dictionaries live in data/ and reach the browser only as packs: each pair and
+/// its licence-bearing README must exist, be copied by Trunk into packs/<tag>/, and be listed in packs.json, and the
+/// generic choice must follow the place where packs.js inserts the packs.
+#[test]
+fn language_packs_are_copied_from_data_and_listed() {
+    let page = read("web/index.html");
+    let manifest = read("web/packs/packs.json");
+    for (tag, stem) in [("fr-FR", "fr_FR"), ("ru-RU", "ru_RU"), ("uk-UA", "uk_UA")] {
+        for name in [format!("{stem}.dic"), format!("{stem}.aff"), format!("README_{stem}.txt")] {
+            assert!(!read(&format!("data/{name}")).trim().is_empty(), "data/{name} is missing or empty");
+            let copy = format!(r#"rel="copy-file" href="../data/{name}" data-target-path="packs/{tag}""#);
+            assert!(page.contains(&copy), "web/index.html does not copy data/{name} into packs/{tag}");
+        }
+        assert!(manifest.contains(&format!(r#""tag": "{tag}""#)), "packs.json does not list {tag}");
+        assert!(manifest.contains(&format!(r#""dictionary": "{tag}/{stem}.dic""#)), "packs.json misplaces {tag}");
+        assert!(manifest.contains(&format!(r#""affixes": "{tag}/{stem}.aff""#)), "packs.json misplaces {tag}");
+    }
+    let placeholder = page.find("are inserted here by packs.js").expect("pack placeholder");
+    let generic = page.find(r#"value="NONE""#).expect("generic dictionary choice");
+    let english = page.find(r#"value="en-US""#).expect("American dictionary choice");
+    assert!(english < placeholder && placeholder < generic, "the generic choice must come after the packs");
+}
+
 #[test]
 fn footer_states_copyright_licence_and_build() {
     let page = page();
@@ -387,4 +410,51 @@ fn generated_pages_carry_the_indexing_metadata() {
         assert_eq!(list.len(), LOCALES.len(), "titles or descriptions repeat: {list:?}");
     }
     fs::remove_dir_all(&staging).unwrap();
+}
+
+/// The example at the foot of each language page, which is also the input pane's sample, is the engine's actual
+/// output: the "after" text equals a run with the browser's default options and the dictionary that the page
+/// preselects (British English; the French, Russian, or Ukrainian pack; none on the International page, whose sample
+/// is Kafka's German original). The International page takes the English catalogue with int.json's overrides.
+#[test]
+fn page_examples_are_the_engines_output() {
+    use reflower::{Abbreviations, Dictionary, Language, Lexicon, NoDictionary, Options, reflow_with_lexicon};
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let pack = |stem: &str| {
+        let mut dictionary = Dictionary::combined(&[], Vec::<String>::new());
+        let (dic, aff) = (root.join(format!("data/{stem}.dic")), root.join(format!("data/{stem}.aff")));
+        dictionary.add_hunspell_files(&dic, &aff).unwrap_or_else(|error| panic!("{stem}: {error}"));
+        dictionary
+    };
+    let pages: [(&str, Language, Box<dyn Lexicon>); 5] = [
+        ("en", Language::Uk, Box::new(Dictionary::bundled(Language::Uk))),
+        ("fr", Language::French, Box::new(pack("fr_FR"))),
+        ("ru", Language::Russian, Box::new(pack("ru_RU"))),
+        ("uk", Language::Ukrainian, Box::new(pack("uk_UA"))),
+        ("int", Language::Generic, Box::new(NoDictionary)),
+    ];
+    for (locale, language, lexicon) in pages {
+        let table = if locale == "int" {
+            let mut table = catalogue("en");
+            table.extend(catalogue("int"));
+            table
+        } else {
+            catalogue(locale)
+        };
+        // The browser's defaults: aggressive, extended, and unmarked repairs on; markers and quotation grouping off.
+        let options = Options {
+            language,
+            abbreviations: Abbreviations::for_language(language),
+            extended: true,
+            ..Options::default()
+        };
+        // A string the owner has not yet read carries the `!TODO: ` marker (which stops the build); it is not part of
+        // the sample.
+        let input = table["example.input"].trim_start_matches("!TODO: ");
+        let output = table["example.output"].trim_start_matches("!TODO: ");
+        let result = reflow_with_lexicon(input, &options, lexicon.as_ref()).unwrap();
+        assert_eq!(result.text.join("\n"), output, "the {locale} page's example is not the output");
+        assert!(output.lines().count() == 3, "the {locale} example should show three sentences");
+    }
 }

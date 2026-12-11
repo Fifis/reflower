@@ -18,6 +18,7 @@ pub mod evaluation;
 mod hardwrap;
 mod hyphens;
 mod joins;
+mod languages;
 mod lexicon;
 mod paragraphs;
 mod petals;
@@ -75,11 +76,49 @@ pub enum Layout {
     Johnflux,
     Ignore,
 }
+/// The language of the text. It chooses the word lists of the rules (`data/languages/`) and, for the two English
+/// variants, the bundled spelling dictionary. French, Russian, and Ukrainian have no bundled dictionary: supply one
+/// through `reflow_with_lexicon` (the browser fetches it as a pack), or they are processed without spelling evidence.
+/// `Generic` uses no word lists at all. After changing the language of an `Options`, set its `abbreviations` from
+/// `Abbreviations::for_language` as well; the browser's `set_language` does both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
+    /// British English (`en-GB`).
     #[default]
     Uk,
+    /// American English (`en-US`).
     Usa,
+    /// French (`fr-FR`).
+    French,
+    /// Russian (`ru-RU`).
+    Russian,
+    /// Ukrainian (`uk-UA`).
+    Ukrainian,
+    /// Any other language (`und`): no word lists and no dictionary.
+    Generic,
+}
+
+impl Language {
+    /// The Hunspell name of the bundled dictionary, which exists only for the two English variants.
+    pub fn bundled_pair(self) -> Option<&'static str> {
+        match self {
+            Language::Uk => Some("en_GB"),
+            Language::Usa => Some("en_US"),
+            Language::French | Language::Russian | Language::Ukrainian | Language::Generic => None,
+        }
+    }
+
+    /// The BCP 47 tag used at the browser boundary.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Language::Uk => "en-GB",
+            Language::Usa => "en-US",
+            Language::French => "fr-FR",
+            Language::Russian => "ru-RU",
+            Language::Ukrainian => "uk-UA",
+            Language::Generic => "und",
+        }
+    }
 }
 
 /// The reflow controls, independent of the browser and the R package.
@@ -333,14 +372,13 @@ pub fn reflow_result_with_lexicon(
     reflow_with_lexicon(input, options, lexicon).map(|result| ReflowOutput::from_result(result, details))
 }
 
-/// Run the full cascade with the bundled spelling recogniser.
+/// Run the full cascade with the bundled spelling recogniser. A language without a bundled dictionary is processed
+/// without spelling evidence (`NoDictionary`), never with an English dictionary.
 pub fn reflow_with_options(input: &str, options: &Options) -> Result<ReflowResult, String> {
-    let lexicon = Dictionary::bundled(options.language);
-    let language = match options.language {
-        Language::Uk => "en_GB",
-        Language::Usa => "en_US",
-    };
-    run(input, options, &lexicon, language)
+    match options.language.bundled_pair() {
+        Some(pair) => run(input, options, &Dictionary::bundled(options.language), pair),
+        None => run(input, options, &NoDictionary, options.language.tag()),
+    }
 }
 
 /// Run the same cascade with caller-supplied spelling evidence.
@@ -397,7 +435,7 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         joined.protected_punctuation = roadmap::punctuation_controls(&joined, &petals);
         let mut boundaries = sentences::segment(&joined, options, &petals, &evidence, &mut audit, index + 1)?;
         if petals.has("S_MISSING_TERMINAL") && !options.flowed {
-            roadmap::missing_terminals(&joined, &lines, &mut boundaries, &mut audit, index + 1)?;
+            roadmap::missing_terminals(&joined, &lines, &mut boundaries, &mut audit, index + 1, &petals)?;
         }
         let mut positions = Vec::new();
         if petals.has("M_REVIEW_MARKERS") {

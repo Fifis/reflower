@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::{Audit, Boundaries, Decision, Joined, Lexicon, Line, Options, Petals, Source, paragraphs::whitespace};
+use crate::languages::LanguageProfile;
 
 pub(crate) struct Notice {
     line: usize,
@@ -49,7 +50,7 @@ pub(crate) fn prepare(
             page_heads(original, lines, &mut notices, audit)?;
         }
         if petals.has("P_HEADING") {
-            headings(lines);
+            headings(lines, petals.profile());
         }
     }
     if petals.has("O_CONFUSION") && lexicon.available() {
@@ -305,38 +306,18 @@ fn page_heads(original: &[String], lines: &mut [Line], out: &mut Vec<Notice>, au
     Ok(())
 }
 
-fn clause(text: &str) -> bool {
+/// Whether a line reads as a clause: at least three words, with a probable finite verb among the second to eighth.
+/// The verbs and verb endings come from the language profile (`clause_word`, `clause_ending`).
+fn clause(text: &str, profile: &LanguageProfile) -> bool {
     let words: Vec<_> = text.split_whitespace().take(8).collect();
     words.len() >= 3
         && words.iter().skip(1).take(7).any(|word| {
-            let word = word.trim_matches(|ch: char| !ch.is_alphabetic()).to_ascii_lowercase();
-            matches!(
-                word.as_str(),
-                "is" | "are"
-                    | "was"
-                    | "were"
-                    | "has"
-                    | "have"
-                    | "had"
-                    | "said"
-                    | "went"
-                    | "saw"
-                    | "will"
-                    | "can"
-                    | "could"
-                    | "must"
-                    | "does"
-                    | "did"
-                    | "felt"
-                    | "grew"
-                    | "left"
-                    | "took"
-                    | "began"
-            ) || word.len() > 4 && word.ends_with("ed")
+            let word = word.trim_matches(|ch: char| !ch.is_alphabetic()).to_lowercase();
+            profile.is_clause_word(&word)
         })
 }
 
-fn headings(lines: &mut [Line]) {
+fn headings(lines: &mut [Line], profile: &LanguageProfile) {
     for id in 0..lines.len().saturating_sub(1) {
         let (line, next) = (&lines[id], &lines[id + 1]);
         if line.literal.is_some()
@@ -344,7 +325,7 @@ fn headings(lines: &mut [Line]) {
             || next.literal.is_some()
             || next.removed
             || !next.text.chars().next().is_some_and(char::is_uppercase)
-            || !clause(&next.text)
+            || !clause(&next.text, profile)
             || id > 0 && !lines[id - 1].text.is_empty() && !lines[id - 1].text.ends_with(['.', '!', '?', '…'])
         {
             continue;
@@ -371,7 +352,7 @@ fn headings(lines: &mut [Line]) {
                 word.starts_with(char::is_uppercase)
                     || matches!(*word, "a" | "and" | "for" | "in" | "of" | "the" | "to")
             });
-        if (conventional || title_case) && !clause(title) {
+        if (conventional || title_case) && !clause(title, profile) {
             lines[id].heading = true;
         }
     }
@@ -503,8 +484,10 @@ pub(crate) fn missing_terminals(
     boundaries: &mut Boundaries,
     audit: &mut Audit,
     paragraph: usize,
+    petals: &Petals,
 ) -> Result<(), String> {
     let established = boundaries.ends.clone();
+    let profile = petals.profile();
     for (at, window) in joined.map.windows(3).enumerate() {
         let [Some(left), None, Some(right)] = *window else {
             continue;
@@ -513,20 +496,16 @@ pub(crate) fn missing_terminals(
         let (before, after) = (&lines[left.line - 1].text, &lines[right.line - 1].text);
         // Require two clause-like spans and a probable new sentence starter. The text itself stays as transcribed.
         let starter = after.split(whitespace).next().unwrap_or_default();
-        let likely =
-            matches!(starter, "The" | "This" | "That" | "He" | "She" | "It" | "They" | "We" | "Then" | "However");
+        let likely = profile.is_strong_starter(starter);
         // A connector at the wrap still needs its complement, even when the next line starts with a capital.
         let last = before.split(whitespace).next_back().unwrap_or_default().to_ascii_lowercase();
-        let incomplete = matches!(
-            last.as_str(),
-            "and" | "as" | "because" | "but" | "for" | "from" | "if" | "of" | "or" | "that" | "to" | "until" | "with"
-        );
+        let incomplete = profile.is_connector(&last);
         if likely
             && !incomplete
             && established.binary_search(&end).is_err()
             && before.ends_with(char::is_alphabetic)
-            && clause(before)
-            && clause(after)
+            && clause(before, profile)
+            && clause(after, profile)
         {
             let decision = Decision::new(
                 "sentence",

@@ -22,8 +22,9 @@ pub(super) fn terminal(ch: char) -> bool {
     matches!(ch, '.' | '!' | '?' | '…')
 }
 
+// Guillemets («») open and close quotations in French, Russian, and Ukrainian as curly quotes do in English.
 pub(super) fn opener(ch: char) -> bool {
-    matches!(ch, '“' | '‘' | '"' | '\'' | '(' | '[' | '{')
+    matches!(ch, '“' | '‘' | '«' | '"' | '\'' | '(' | '[' | '{')
 }
 
 fn bracket_closer(ch: char) -> bool {
@@ -31,7 +32,7 @@ fn bracket_closer(ch: char) -> bool {
 }
 
 fn printed_closer(ch: char) -> bool {
-    bracket_closer(ch) || matches!(ch, '”' | '’' | '"' | '\'')
+    bracket_closer(ch) || matches!(ch, '”' | '’' | '»' | '"' | '\'')
 }
 
 fn footnote(ch: char) -> bool {
@@ -193,8 +194,9 @@ fn pair(
 fn delimiter_pairs(text: &Text<'_>, protected: &[Span]) -> Delimiters {
     const OPEN_BRACKETS: [char; 3] = ['(', '[', '{'];
     const CLOSE_BRACKETS: [char; 3] = [')', ']', '}'];
-    const OPEN_QUOTES: [char; 4] = ['“', '‘', '"', '\''];
-    const CLOSE_QUOTES: [char; 4] = ['”', '’', '"', '\''];
+    // Each opening mark pairs with the closing mark at the same position.
+    const OPEN_QUOTES: [char; 5] = ['“', '‘', '«', '"', '\''];
+    const CLOSE_QUOTES: [char; 5] = ['”', '’', '»', '"', '\''];
     let mut bracket_stack = Vec::new();
     let mut quote_stack = Vec::new();
     let mut brackets = Vec::new();
@@ -227,7 +229,7 @@ fn delimiter_pairs(text: &Text<'_>, protected: &[Span]) -> Delimiters {
             close_quote = None;
         }
         pair(i, open_quote, close_quote, &mut quote_stack, &mut quotes);
-        closing_quote[i] = !apostrophe && (matches!(ch, '”' | '’') || (straight && !right_word));
+        closing_quote[i] = !apostrophe && (matches!(ch, '”' | '’' | '»') || (straight && !right_word));
     }
     // A matched opener takes priority over the fallback for an orphaned straight quote.
     for &(open, close) in &quotes {
@@ -333,14 +335,21 @@ pub(super) fn candidates(text: &Text<'_>, petals: &Petals) -> Vec<Run> {
         let mut end = punct_end;
         let (mut closer, mut quote_closer) = (false, false);
         while let Some(&c) = text.chars.get(end) {
-            let quote = delimiters.closing_quote[end];
+            // French typography sets a no-break space before a closing guillemet («…\u{a0}»): that space and the
+            // closing mark still belong to the run. An ordinary space before a closer is left to S_SEPARATED_CLOSER.
+            let mut at = end;
+            if matches!(c, '\u{a0}' | '\u{202f}') && delimiters.closing_quote.get(end + 1) == Some(&true) {
+                at = end + 1;
+            }
+            let c = text.chars[at];
+            let quote = delimiters.closing_quote[at];
             let bracket = bracket_closer(c);
             if !(quote || bracket || footnote(c)) {
                 break;
             }
             closer |= quote || bracket;
             quote_closer |= quote;
-            end += 1;
+            end = at + 1;
         }
         runs.push(Run {
             pos,

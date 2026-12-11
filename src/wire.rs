@@ -7,8 +7,8 @@
 //! `lexicon` and `sentences` helpers. No serialisation framework is used: this module owns all JSON escaping.
 
 use crate::{
-    AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, NoDictionary, Options, ParagraphMode,
-    ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WarningCode, WordList,
+    Abbreviations, AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, NoDictionary, Options,
+    ParagraphMode, ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WarningCode, WordList,
     reflow_with_lexicon, reflow_with_options,
 };
 use std::fmt::Write;
@@ -47,8 +47,12 @@ impl ReflowOptions {
         Ok(())
     }
 
+    /// Choose the language of the text: its rule word lists, its abbreviation classes (which replace any set
+    /// earlier through `set_abbreviations`), and, for English, the bundled dictionary.
     pub fn set_language(&mut self, language: &str) -> Result<(), JsValue> {
-        self.options.language = parse_language(language)?;
+        let language = parse_language(language)?;
+        self.options.language = language;
+        self.options.abbreviations = Abbreviations::for_language(language);
         Ok(())
     }
 
@@ -181,13 +185,13 @@ fn js_error(error: impl AsRef<str>) -> JsValue {
     JsValue::from_str(error.as_ref())
 }
 
-/// Read a dictionary language from the browser. The BCP 47 tags `en-GB` and `en-US` are the names at this boundary
-/// (UNIFY.md §5.1, step D1); plain `en` means British English, as on the language pages. The earlier `UK`, `GB`, `EN`,
-/// and `USA` remain accepted as aliases. Matching is exact: a lower-case `uk` would be Ukrainian, which has no bundled
-/// dictionary, so it is refused rather than read as British English.
+/// Read the text's language from the browser. The BCP 47 tags `en-GB`, `en-US`, `fr-FR`, `ru-RU`, and `uk-UA` are the
+/// names at this boundary (UNIFY.md §5.1, step D1), with `und` or the browser's `NONE` for the generic choice; plain
+/// `en` means British English, as on the language pages. The earlier `UK`, `GB`, `EN`, and `USA` remain accepted as
+/// aliases. Matching is exact: a bare `uk` or `fr` is refused, so that `uk` is never read as British English.
 fn parse_language(language: &str) -> Result<Language, JsValue> {
     language_from_tag(language)
-        .ok_or_else(|| js_error("Language must be en-GB or en-US (or the older UK, GB, EN, or USA)."))
+        .ok_or_else(|| js_error("Language must be en-GB, en-US, fr-FR, ru-RU, uk-UA, or und (or NONE)."))
 }
 
 /// The matching of `parse_language`, kept free of `JsValue` so that native tests can check what is refused.
@@ -195,6 +199,10 @@ fn language_from_tag(language: &str) -> Option<Language> {
     match language {
         "en-GB" | "en" | "UK" | "GB" | "EN" => Some(Language::Uk),
         "en-US" | "USA" => Some(Language::Usa),
+        "fr-FR" => Some(Language::French),
+        "ru-RU" => Some(Language::Russian),
+        "uk-UA" => Some(Language::Ukrainian),
+        "und" | "NONE" => Some(Language::Generic),
         _ => None,
     }
 }
@@ -283,9 +291,9 @@ fn strings(out: &mut String, values: &[String]) {
 
 fn spelling_json(analysis: &SpellingAnalysis) -> String {
     let mut out = format!("{{\"accepted\":{},\"language\":", analysis.accepted);
-    match analysis.language {
-        Some(Language::Uk) => out.push_str("\"en_GB\""),
-        Some(Language::Usa) => out.push_str("\"en_US\""),
+    // Only a bundled dictionary names its language; a supplied pair or an extra term gives null.
+    match analysis.language.and_then(Language::bundled_pair) {
+        Some(pair) => string(&mut out, pair),
         None => out.push_str("null"),
     }
     out.push_str(",\"evidence\":");
@@ -668,7 +676,11 @@ mod tests {
     #[test]
     fn language_tags_and_their_aliases_choose_the_same_dictionary() {
         for (tags, language) in [(["en-GB", "en", "UK", "GB", "EN"].as_slice(), Language::Uk),
-                                 (["en-US", "USA"].as_slice(), Language::Usa)] {
+                                 (["en-US", "USA"].as_slice(), Language::Usa),
+                                 (["fr-FR"].as_slice(), Language::French),
+                                 (["ru-RU"].as_slice(), Language::Russian),
+                                 (["uk-UA"].as_slice(), Language::Ukrainian),
+                                 (["und", "NONE"].as_slice(), Language::Generic)] {
             for tag in tags {
                 assert_eq!(language_from_tag(tag), Some(language), "{tag}");
             }
@@ -680,6 +692,12 @@ mod tests {
         configuration.set_language("en-US").unwrap();
         assert_eq!(configuration.options.language, Language::Usa);
         assert!(analyse_spelling("colorful", "en-US").unwrap().contains("\"language\":\"en_US\""));
+        // Choosing a language brings its abbreviation classes with it; the generic choice brings none.
+        configuration.set_language("ru-RU").unwrap();
+        assert_eq!(configuration.options.language, Language::Russian);
+        assert!(configuration.options.abbreviations.title.contains(&"им".to_owned()));
+        configuration.set_language("NONE").unwrap();
+        assert!(configuration.options.abbreviations.title.is_empty());
     }
 
     #[test]

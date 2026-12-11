@@ -213,6 +213,14 @@
       expect(fieldset.textContent === ' тестовый язык Missing files' &&
              Array.from(fieldset.querySelectorAll('input'), choice => choice.value).join() === 'xx-TEST,xx-BROKEN',
              'Pack choices were not labelled in the page language.');
+      // With an insertion point, the packs go before it, so that the generic choice stays last.
+      const ordered = document.createElement('fieldset');
+      const generic = document.createElement('label');
+      generic.textContent = 'Generic';
+      ordered.append(generic);
+      addPackChoices(ordered, packs, 'en', generic);
+      expect(ordered.lastElementChild === generic && ordered.children.length === 3,
+             'Pack choices were not inserted before the generic choice.');
       const firstLoad = loadPack(packs[0]);
       expect(firstLoad === loadPack(packs[0]), 'A pack was fetched twice.');
       const contents = await firstLoad;

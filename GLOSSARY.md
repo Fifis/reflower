@@ -17,6 +17,11 @@ paragraph, `kind` (`paragraph`, `layout`, `sentence`, `hyphen`, `join`, `structu
 responsible rule ID, `choice`, rejected `alternative`, `ambiguous` flag, `evidence`, and source `context`. Its `id` is
 `line:column:kind`.
 
+**Dictionary pack.** A Hunspell pair served as static files from the application's own `packs/` folder and fetched
+by `web/packs.js` only when the reader chooses it, so that it is not compiled into the WebAssembly module. Listed,
+with its licence, in `web/packs/packs.json`; the French, Russian, and Ukrainian pairs are kept in `data/` and copied
+there by Trunk (`data/DICTIONARIES.md`). A pack the recogniser cannot read leaves the run without a dictionary.
+
 **Drop, retain, space.** The three choices of a hyphen decision at a visible wrap hyphen. *Drop* removes the hyphen and
 joins the fragments (`inter-` + `national` → `international`). *Retain* keeps the hyphen and joins without a space
 (`well-` + `known` → `well-known`). *Space* leaves a space, as after a dash or in a suspended compound (`first- and
@@ -37,6 +42,16 @@ when it is active and the input is not flowed. *Legacy* (default) uses only the 
 starts a paragraph whenever the indentation changes. *Crown* lets the first line differ; the second line sets the body
 indent, and a later departure from it starts a paragraph. *Tagged* is like crown, but a first line indented like its
 continuation stands alone.
+
+**Generic choice.** The dictionary choice `NONE` (browser: «Generic (other)»; engine: `Language::Generic`, tag `und`),
+listed last and preselected on the International page. The text is processed without spelling evidence and with an
+empty language profile, so hyphens at line ends are kept rather than guessed and no word list decides a boundary.
+
+**Language profile.** `LanguageProfile` (`src/languages.rs`), the word lists of one language that the rules consult:
+sentence starters, connectors, conjunctions after a suspended hyphen, familiar suffixes, word parts that keep their
+hyphen, the abbreviation classes with months, the verbs and verb endings of clause-like lines, and the reporting verbs
+and pronouns of dialogue tags. Kept as data in `data/languages/<code>.tsv`; chosen by
+`Options::language`; empty for `Generic`. It serves reflow decisions only, never typography.
 
 **OCR review.** The browser panel (`#ocr-review`) that lists, by source line and column, the audit rows of kind `ocr`
 and the rules `O_PAGE_HEAD`, `O_COLUMN_LAYOUT`, and `S_OCR_STOP`: possible glyph confusions, false stops, omitted

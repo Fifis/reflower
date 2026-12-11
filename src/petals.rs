@@ -4,8 +4,10 @@
 //! audit label, description). `Petals::from_options` activates each rule whose policy the options satisfy (standard,
 //! aggressive, extended, paragraph mode, flowed, and so on), adds the prerequisites of included rules, applies
 //! `include` and `exclude` by rule ID or pass, and refuses to exclude a required rule. Every pass asks `Petals::has`
-//! before applying a rule; `wire` serialises the catalogue for the browser.
+//! before applying a rule; `wire` serialises the catalogue for the browser. `Petals` also carries the word lists of
+//! the run's language (`languages::profile`), so that each rule reaches its language's vocabulary through `profile`.
 
+use crate::languages::{LanguageProfile, profile};
 use crate::{Layout, Options, ParagraphMode};
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -50,6 +52,7 @@ pub fn all_rules() -> &'static [RuleInfo] {
 
 pub(crate) struct Petals {
     active: HashSet<&'static str>,
+    profile: &'static LanguageProfile,
 }
 
 impl Petals {
@@ -126,6 +129,11 @@ impl Petals {
                 active.insert(rule.id);
             }
         }
-        Ok(Self { active })
+        Ok(Self { active, profile: profile(options.language) })
+    }
+
+    /// The word lists of the run's language.
+    pub(crate) fn profile(&self) -> &'static LanguageProfile {
+        self.profile
     }
 }

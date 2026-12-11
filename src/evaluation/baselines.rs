@@ -153,10 +153,9 @@ pub fn evaluate_external(
     let paragraphs: Vec<_> = corpus.iter().flat_map(|(_, paragraphs)| paragraphs).collect();
     // Batch the inputs into a single invocation. The shared normaliser has already removed all embedded line breaks.
     let input = paragraphs.iter().map(|paragraph| paragraph.text.as_str()).collect::<Vec<_>>().join("\n");
-    let locale = match language {
-        Language::Uk => "en_GB",
-        Language::Usa => "en_US",
-    };
+    // The external baselines are run with one of the bundled English dictionaries.
+    let locale =
+        language.bundled_pair().ok_or_else(|| format!("No external baseline dictionary for {}.", language.tag()))?;
     let mut child = Command::new(python)
         .args(["-c", ADAPTER, baseline.name(), locale])
         .stdin(Stdio::piped())

@@ -154,7 +154,10 @@ export function connectEditor(
     loadButton.disabled = true;
     log(messages.loadingTestData);
     try {
-      const response = await fetchData('./static/test.txt');
+      // The French, Russian, and Ukrainian pages load their translation of the English test text.
+      const translated = { fr: 'test-fr.txt', ru: 'test-ru.txt', uk: 'test-uk.txt' };
+      const file = translated[document.documentElement.dataset.locale] ?? 'test.txt';
+      const response = await fetchData(`./static/${file}`);
       if (!response.ok) throw new Error(`Test data request failed with HTTP ${response.status}.`);
       input.value = await response.text();
       log(messages.testDataLoaded(Array.from(input.value).length));
