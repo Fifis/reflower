@@ -9,7 +9,7 @@
   <pre id="result">Running…</pre>
   <script type="module">
     import { connectEditor, messages, readAlto, renderOcrReview } from '../editor.js';
-    import { setMessages } from '../shared/i18n.js';
+    import { setMessages, t } from '../shared/i18n.js';
     import { addPackChoices, listPacks, loadPack } from '../packs.js';
 
     const result = document.getElementById('result');
@@ -40,13 +40,16 @@
       loadButton.disabled = true;
       const copyButton = document.createElement('button');
       copyButton.disabled = true;
-      const rules = document.createElement('ol');
+      const rules = document.createElement('div');
+      const restoreRules = document.createElement('button');
       const section = document.createElement('section');
       section.hidden = true;
-      section.append(rules);
+      section.append(restoreRules, rules);
+      document.body.append(section);
       const report = document.createElement('div');
       input.value = 'A sample';
       const calls = [];
+      const petalCalls = [];
       const requests = [];
       const journal = [];
       const clipboard = [];
@@ -56,8 +59,10 @@
       let clock = 0;
       const summary = { paragraphs: 1, sentences: 2, decisions: 5, ambiguous: 1, by_rule: { second: 1, H_X: 3, first: 1 } };
 
-      connectEditor({ input, output, processButton, loadButton, copyButton, rules, report, settings }, {
-        reflow(text) {
+      const elements = { input, output, processButton, loadButton, copyButton, rules, restoreRules, report, settings };
+      connectEditor(elements, {
+        reflow(text, petals) {
+          petalCalls.push(petals);
           if (failNextCall) {
             failNextCall = false;
             throw new Error('Engine failure');
@@ -65,11 +70,20 @@
           calls.push([text, aggressive.checked]);
           return { text: aggressive.checked ? text.toUpperCase() : text, summary, warnings: ['Engine <warning>'] };
         },
+        // Two paragraph rules, the second requiring the first, and a required sentence rule.
         rule_metadata() {
           return JSON.stringify([
-            { id: 'first', label: 'First rule', description: 'First <description>' },
-            { id: 'second', description: 'Second description' },
+            { id: 'first', pass: 'paragraphs', description: 'First <description>', required: false, requires: '' },
+            { id: 'second', pass: 'paragraphs', description: 'Second description', required: false, requires: 'first' },
+            { id: 'third', pass: 'sentences', description: 'Third description', required: true, requires: '' },
           ]);
+        },
+        // The defaults are first and third; the reader's choices add and remove rules, and second needs first.
+        activeRules(include, exclude) {
+          const active = new Set(['first', 'third', ...include]);
+          for (const id of exclude) active.delete(id);
+          if (!active.has('first')) active.delete('second');
+          return Array.from(active);
         },
         log(message) { journal.push(message); },
         fetchData(path) {
@@ -86,7 +100,7 @@
 
       // Nothing is processed until the reader presses Process; the journal announces readiness.
       expect(calls.length === 0 && output.value === '' && report.textContent === messages.placeholder &&
-             !processButton.disabled && copyButton.disabled && journal.at(-1) === messages.ready(2),
+             !processButton.disabled && copyButton.disabled && journal.at(-1) === messages.ready(3),
              'The editor processed text before Process was pressed, or did not become ready.');
       processButton.click();
       expect(output.value === 'A SAMPLE' && !copyButton.disabled, 'Process did not run the sample.');
@@ -148,13 +162,41 @@
              report.textContent === messages.processingFailed && journal.at(-1) === messages.processingFailed,
              'A processing error was not reported safely.');
 
-      // Verify execution order, safe text insertion, and keyboard access to each rule description.
-      const [first, second] = rules.children;
-      expect(!section.hidden && rules.children.length === 2 && first.firstChild.textContent === 'First rule' &&
-             second.firstChild.textContent === 'second', 'The rule list disagrees with the rule table.');
-      expect(first.tabIndex === 0 && first.getAttribute('aria-describedby') === first.lastChild.id &&
-             first.lastChild.getAttribute('role') === 'tooltip' && first.lastChild.textContent === 'First <description>',
-             'The rule description is missing or inaccessible.');
+      // The rules are checkboxes grouped by stage in catalogue order, labelled with their descriptions inserted as
+      // text (here the English, as the test catalogue has no msg.rule.first); the ID is an accessible tooltip.
+      const [paragraphGroup, sentenceGroup] = rules.children;
+      const box = id => rules.querySelector(`input[value="${id}"]`);
+      expect(!section.hidden && rules.children.length === 2 &&
+             paragraphGroup.firstChild.textContent === t('rule-group.paragraphs') &&
+             sentenceGroup.querySelectorAll('input').length === 1, 'The rule groups disagree with the rule table.');
+      const firstLabel = box('first').parentElement;
+      const tooltip = firstLabel.querySelector('.rule-id');
+      expect(firstLabel.textContent === ' First <description>first' && tooltip.textContent === 'first' &&
+             tooltip.getAttribute('role') === 'tooltip' && firstLabel.getAttribute('aria-describedby') === tooltip.id,
+             'A rule label or its ID tooltip is missing or inaccessible.');
+      // The boxes show the engine's defaults; the required rule cannot be cleared.
+      expect(box('first').checked && !box('second').checked && !box('second').disabled && box('third').checked &&
+             box('third').disabled, 'The rule boxes do not show the defaults.');
+
+      // Clearing a rule excludes it, greys out the rule that requires it, marks the output stale, and reaches the
+      // engine at the next Process; restoring the defaults forgets every choice.
+      processButton.click();
+      box('first').click();
+      expect(!box('first').checked && box('second').disabled && output.classList.contains('stale') &&
+             box('first').parentElement.classList.contains('chosen'), 'Clearing a rule did not take effect.');
+      processButton.click();
+      expect(JSON.stringify(petalCalls.at(-1)) === '{"include":[],"exclude":["first"]}',
+             'The rule choices did not reach the engine.');
+      box('first').click();
+      box('second').click();
+      expect(box('first').checked && box('second').checked && !box('first').parentElement.classList.contains('chosen'),
+             'Returning a rule to its default did not forget the choice.');
+      processButton.click();
+      expect(JSON.stringify(petalCalls.at(-1)) === '{"include":["second"],"exclude":[]}', 'Including a rule failed.');
+      restoreRules.click();
+      expect(!box('second').checked && output.classList.contains('stale'), 'Restoring the defaults failed.');
+      processButton.click();
+      expect(JSON.stringify(petalCalls.at(-1)) === '{"include":[],"exclude":[]}', 'The defaults were not restored.');
 
       // Loading the test passage fills the input but does not process it; an earlier output is marked stale.
       processButton.click();

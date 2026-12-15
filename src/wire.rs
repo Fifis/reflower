@@ -3,14 +3,16 @@
 //! `ReflowOptions` wraps `Options` and the selected `Lexicon` for wasm-bindgen, with one setter per control
 //! (`set_flag`, `set_language`, `set_paragraphs`, `set_fmt_margins`, and so on). `reflow_text`, `reflow_result`, and
 //! `reflow_detailed` run the engine and return the text or hand-escaped JSON with the text, audit, and warnings.
-//! `catalogue` serialises the rule catalogue for `rule_metadata`; `analyse_spelling` and `learn_abbreviations` expose
+//! `catalogue` serialises the rule catalogue for `rule_metadata`, and `ReflowOptions::active_rules` the rules that the
+//! options activate, for the page's rule checkboxes; `analyse_spelling` and `learn_abbreviations` expose
 //! `lexicon` and `sentences` helpers. No serialisation framework is used: this module owns all JSON escaping.
 
 use crate::{
     Abbreviations, AuditRow, Dictionary, FmtMargins, IndentCapital, Language, Layout, Lexicon, NoDictionary, Options,
     ParagraphMode, ReflowOutput, ReflowResult, RuleInfo, SpellingAnalysis, SpellingEvidence, WarningCode, WordList,
-    reflow_with_lexicon, reflow_with_options,
+    all_rules, reflow_with_lexicon, reflow_with_options,
 };
+use crate::petals::Petals;
 use std::fmt::Write;
 use wasm_bindgen::prelude::*;
 
@@ -123,6 +125,14 @@ impl ReflowOptions {
     pub fn set_petals(&mut self, include: Vec<String>, exclude: Vec<String>) {
         self.options.include = include;
         self.options.exclude = exclude;
+    }
+
+    /// The IDs of the rules these options activate, the reader's `set_petals` choices included, in catalogue order,
+    /// as a JSON array. The page ticks its rule checkboxes from it, once with empty choices for the defaults and once
+    /// with the reader's, so that the policies, prerequisites, and required rule of `data/rules.tsv` are interpreted by
+    /// `petals.rs` alone.
+    pub fn active_rules(&self) -> Result<String, JsValue> {
+        active_rules_json(&self.options).map_err(js_error)
     }
 
     pub fn set_overrides(&mut self, ids: Vec<String>, choices: Vec<String>) -> Result<(), JsValue> {
@@ -344,6 +354,20 @@ fn counts(out: &mut String, values: &std::collections::BTreeMap<&str, usize>) {
     out.push('}');
 }
 
+/// The JSON array behind `ReflowOptions::active_rules`.
+fn active_rules_json(options: &Options) -> Result<String, String> {
+    let petals = Petals::from_options(options)?;
+    let mut out = String::from("[");
+    for rule in all_rules().iter().filter(|rule| petals.has(rule.id)) {
+        if out.len() > 1 {
+            out.push(',');
+        }
+        string(&mut out, rule.id);
+    }
+    out.push(']');
+    Ok(out)
+}
+
 pub(crate) fn catalogue(rules: &[RuleInfo]) -> String {
     let mut out = String::from("[");
     for (i, rule) in rules.iter().enumerate() {
@@ -531,6 +555,37 @@ pub fn detailed_json(result: &ReflowResult) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The defaults follow the options' policies; the reader's choices add and remove rules, an included child brings
+    /// its prerequisite, an excluded parent silences its child, and the required rule stays; unknown IDs are refused.
+    #[test]
+    fn active_rules_follow_policies_and_choices() {
+        let ids = |options: &Options| -> Vec<String> {
+            let json = active_rules_json(options).unwrap();
+            let inner = json.strip_prefix('[').unwrap().strip_suffix(']').unwrap();
+            inner.split(',').map(|id| id.trim_matches('"').to_owned()).collect()
+        };
+        let has = |list: &[String], id: &str| list.iter().any(|entry| entry == id);
+        let mut options = Options::default();
+        let defaults = ids(&options);
+        assert!(has(&defaults, "P_BLANK") && has(&defaults, "S_PARAGRAPH_END") && !has(&defaults, "P_HEADING"));
+        let order: Vec<&str> = all_rules().iter().map(|rule| rule.id).filter(|id| has(&defaults, id)).collect();
+        assert_eq!(defaults, order, "catalogue order");
+        options.extended = true;
+        assert!(has(&ids(&options), "P_HEADING"));
+
+        let mut options = Options::default();
+        options.include = vec!["J_JOHNFLUX_SPLIT".to_owned()];
+        options.exclude = vec!["P_BLANK".to_owned(), "S_MONTH".to_owned()];
+        let chosen = ids(&options);
+        assert!(has(&chosen, "J_JOHNFLUX_SPLIT") && has(&chosen, "J_JOHNFLUX"), "a child brings its prerequisite");
+        assert!(!has(&chosen, "P_BLANK"));
+        assert!(!has(&chosen, "S_MONTH") && !has(&chosen, "S_MONTH_BEFORE_CAPITAL"), "an excluded parent");
+        options.exclude = vec!["S_PARAGRAPH_END".to_owned()];
+        assert!(active_rules_json(&options).is_err(), "the required rule cannot be excluded");
+        options.exclude = vec!["NO_SUCH_RULE".to_owned()];
+        assert!(active_rules_json(&options).is_err());
+    }
 
     #[test]
     fn compact_and_detailed_results_share_audit_ids_and_warnings() {

@@ -89,6 +89,11 @@ R-compatible preset (`reflower-evaluate --reference`).
 prefix gives its family: `P_` paragraphs, `H_` hyphens, `J_` joins and layout, `S_` sentences, `O_` OCR, `F_` format,
 `M_` review. Every audit decision names the rule ID responsible.
 
+**Rule choice.** In the browser, a rule checkbox the reader has set against the default of the current settings;
+sent to the engine as `Options::include` or `exclude` through `ReflowOptions::set_petals`. A box without a choice
+follows the settings; *Restore defaults* forgets every choice. Distinct from an *override*, which corrects one
+audit decision.
+
 **Running head.** A short banner repeated at the start of form-feed-separated pages. `O_PAGE_HEAD` omits it from the
 output, ignoring a terminal page number when comparing, and leaves an audit entry.
 

@@ -130,8 +130,12 @@
       </div>
 
       <section class="rules" aria-labelledby="rule-heading" hidden>
-        <h3 id="rule-heading">{{rules.heading}}</h3>
-        <ol id="rules" lang="en"></ol>
+        <div class="rules-header">
+          <h3 id="rule-heading">{{rules.heading}}</h3>
+          <button type="button" id="restore-rules">{{rules.restore}}</button>
+        </div>
+        <!-- editor.js fills this with one group of rule checkboxes per stage. -->
+        <div id="rules"></div>
       </section>
     </section>
 

@@ -26,50 +26,72 @@
   margin-top: 0.75rem;
 }
 
+.rules-header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
 .rules h3 {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
 }
 
-/* Fill three columns from top to bottom so the catalogue keeps its execution order. Narrow screens fall back to
-   fewer columns, each at least 16rem wide. The column gap leaves room for the outside list markers of columns two
-   and three, since only the first column receives the list's left padding. */
+/* Fill three columns from top to bottom so that the stages keep the catalogue's order; narrow screens fall back to
+   fewer columns, each at least 18rem wide. A stage heading stays with its first rule, and no rule is split. */
 #rules {
-  columns: 3 16rem;
-  column-gap: 3rem;
+  columns: 3 18rem;
+  column-gap: 2rem;
   margin: 0.25rem 0 0;
-  padding-left: 2.5rem;
+}
+
+.rule-group h4 {
+  margin: 0.6rem 0 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  break-after: avoid;
 }
 
 .rule {
   position: relative;
-  width: fit-content;
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  margin-bottom: 0.2rem;
   break-inside: avoid;
-  cursor: help;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
 }
 
-.rule-description {
+/* A rule whose prerequisite will not run, and the required rule, cannot be changed; a rule the reader has set
+   against the defaults of the current settings is emphasised. */
+.rule:has(input:disabled) {
+  color: var(--muted);
+}
+
+.rule.chosen {
+  font-weight: 600;
+}
+
+/* The rule ID, shown on hover or focus above the label. */
+.rule-id {
   position: absolute;
   bottom: calc(100% + 0.25rem);
   left: 0;
   z-index: 1;
   display: none;
-  width: max-content;
-  max-width: min(25rem, 75vw);
   border: 1px solid var(--accent);
   border-radius: var(--radius);
-  padding: 0.5rem 0.65rem;
+  padding: 0.2rem 0.5rem;
   background: var(--surface);
   color: var(--fg);
-  font-size: 0.875rem;
+  font-family: var(--font-pane);
+  font-size: 0.8125rem;
+  font-weight: normal;
 }
 
 /* An undisplayed tooltip adds no scrollable overflow, even beside the right-hand column. Screen readers still read
    it through aria-describedby. */
-.rule:hover .rule-description,
-.rule:focus .rule-description {
+.rule:hover .rule-id,
+.rule:focus-within .rule-id {
   display: block;
 }

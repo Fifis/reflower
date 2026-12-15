@@ -118,7 +118,10 @@ example come from its catalogue (`example.input`, `example.output`).
   enabled only while flowed is selected, and flowed only while the input format is plain text. The input format radio
   sets the `markdown`, `html`, or `latex` flag; the result is then converted to the output format by
   `convert_format`.
-- `web/editor.js` (`connectEditor`) renders the rule catalogue from `rule_metadata` and computes the output **only
+- `web/editor.js` (`connectEditor`) renders the rule catalogue from `rule_metadata` as checkboxes grouped by stage,
+  each labelled from the page's catalogue (`msg.rule.<ID>`) or, failing that, the English of `data/rules.tsv`, with
+  the rule ID on hover. The boxes show `ReflowOptions::active_rules` (the engine's own resolution of policies,
+  prerequisites, and the required rule); the reader's rule choices go to `set_petals`. It computes the output **only
   when Process is pressed** (or, by the triad's one exception, when a format radio changes and the input is not
   empty). Editing the input, changing an option, or loading the test passage
   (`web/static/test.txt`, or its French, Russian, or Ukrainian translation `test-<locale>.txt` on those pages) marks

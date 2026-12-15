@@ -76,15 +76,28 @@ try {
     });
   }
 
-  // Read every option from the controls at the moment of processing, then run the compiled engine.
-  // The OCR review is cleared first, so that a failed run cannot leave the notices of an earlier one on display.
-  const reflow = text => {
-    renderOcrReview(review, []);
+  // The flags and the input format decide which rules are active, so the rule checkboxes read them too.
+  const applyFlags = () => {
     for (const [name, input] of flags) {
       configuration.set_flag(name, input.checked && !input.disabled);
     }
     const inputFormat = chosenFormat('input');
     for (const format of ['markdown', 'html', 'latex']) configuration.set_flag(format, inputFormat === format);
+  };
+  const activeRules = (include, exclude) => {
+    applyFlags();
+    configuration.set_petals(include, exclude);
+    return JSON.parse(configuration.active_rules());
+  };
+
+  // Read every option from the controls at the moment of processing, then run the compiled engine with the reader's
+  // rule choices. The OCR review is cleared first, so that a failed run cannot leave the notices of an earlier one on
+  // display.
+  const reflow = (text, { include, exclude }) => {
+    renderOcrReview(review, []);
+    applyFlags();
+    configuration.set_petals(include, exclude);
+    const inputFormat = chosenFormat('input');
     // «NONE» processes any language without spelling evidence; en-GB and en-US choose a bundled dictionary; any other
     // value is a fetched pack. The dictionary is replaced only when the choice changes, so a pack is parsed once.
     // The same choice sets the language whose word lists the rules consult (data/languages/); a pack for a language
@@ -141,9 +154,10 @@ try {
     loadButton: document.getElementById('load-test-data'),
     copyButton: document.getElementById('copy'),
     rules: document.getElementById('rules'),
+    restoreRules: document.getElementById('restore-rules'),
     report: document.getElementById('report'),
     settings,
-  }, { reflow, rule_metadata, log });
+  }, { reflow, rule_metadata, activeRules, log });
 } catch (error) {
   // If the module cannot load, leave the input available and say so in the journal.
   log(t('start-failed', { error }));

@@ -44,6 +44,14 @@ export const messages = {
   ocrNotice: (line, column, evidence) => t('ocr-notice', { line, column, evidence }),
 };
 
+// A rule's description in the page's language (catalogue key msg.rule.<ID>), else the English of data/rules.tsv that
+// the engine supplies, so that a rule added to the engine without a translation still explains itself.
+function describe(id, english) {
+  const key = `rule.${id}`;
+  const text = t(key);
+  return text === key ? english : text;
+}
+
 // Summary lines of one run: the counts, then the rules that decided, most frequent first. The counts come from the
 // engine's detailed result (`summary.by_rule`, counted before the audit is reduced to ambiguous rows). Each rule is a
 // separate span whose tooltip is its catalogue description; equal counts keep the catalogue order.
@@ -63,7 +71,7 @@ export function renderSummary(panel, summary, catalogue, characters, millisecond
       if (index > 0) rules.append('; ');
       const name = document.createElement('span');
       name.textContent = id;
-      name.title = catalogue[order.get(id)]?.description ?? '';
+      name.title = describe(id, catalogue[order.get(id)]?.description ?? '');
       rules.append(name, ` ×${count}`);
     });
     rules.append('.');
@@ -72,32 +80,99 @@ export function renderSummary(panel, summary, catalogue, characters, millisecond
 }
 
 // Connect the editor controls. The output is computed only when the reader presses Process or Ctrl+Enter in the input;
-// `reflow` receives the input text, reads every option from the settings controls itself, and returns
-// `{ text, summary, warnings }`. `log` writes to the journal; it is given counts and timings, never the text.
+// `reflow` receives the input text and the reader's rule choices (`{ include, exclude }`), reads every other option
+// from the settings controls itself, and returns `{ text, summary, warnings }`. `activeRules(include, exclude)` returns
+// the IDs of the rules the current settings and those choices activate. `log` writes to the journal; it is given
+// counts and timings, never the text.
 export function connectEditor(
-  { input, output, processButton, loadButton, copyButton, rules, report, settings },
-  { reflow, rule_metadata, log, fetchData = fetch, writeClipboard = text => navigator.clipboard.writeText(text),
-    now = () => performance.now() },
+  { input, output, processButton, loadButton, copyButton, rules, restoreRules, report, settings },
+  { reflow, rule_metadata, activeRules, log, fetchData = fetch,
+    writeClipboard = text => navigator.clipboard.writeText(text), now = () => performance.now() },
 ) {
-  // The Rust rule table supplies both the order and the explanatory text shown in the browser.
+  // The Rust rule table supplies the order, the stages, and the English text; the page's catalogue, the translation.
+  // Each rule is a checkbox labelled with its description, grouped by stage (`pass`) in the order in which the
+  // stages first occur in the catalogue; the rule ID appears in a tooltip on hover or focus.
   const catalogue = JSON.parse(rule_metadata());
-  const ruleItems = catalogue.map(({ id, label, description }, index) => {
-    const item = document.createElement('li');
-    item.className = 'rule';
-    item.tabIndex = 0;
-    item.textContent = label ?? id;
-
-    const tooltip = document.createElement('span');
-    tooltip.id = `rule-description-${index + 1}`;
-    tooltip.className = 'rule-description';
-    tooltip.setAttribute('role', 'tooltip');
-    tooltip.textContent = description;
-    item.setAttribute('aria-describedby', tooltip.id);
-    item.append(tooltip);
-    return item;
+  const stages = new Map();
+  for (const rule of catalogue) {
+    if (!stages.has(rule.pass)) stages.set(rule.pass, []);
+    stages.get(rule.pass).push(rule);
+  }
+  const boxes = new Map();
+  const groups = Array.from(stages, ([pass, members]) => {
+    const group = document.createElement('div');
+    group.className = 'rule-group';
+    group.setAttribute('role', 'group');
+    const heading = document.createElement('h4');
+    heading.id = `rule-group-${pass}`;
+    heading.textContent = t(`rule-group.${pass}`);
+    group.setAttribute('aria-labelledby', heading.id);
+    group.append(heading);
+    for (const { id, description } of members) {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = id;
+      boxes.set(id, box);
+      const tooltip = document.createElement('span');
+      tooltip.id = `rule-id-${id}`;
+      tooltip.className = 'rule-id';
+      tooltip.setAttribute('role', 'tooltip');
+      tooltip.textContent = id;
+      const label = document.createElement('label');
+      label.className = 'rule';
+      label.setAttribute('aria-describedby', tooltip.id);
+      label.append(box, ' ', describe(id, description), tooltip);
+      group.append(label);
+    }
+    return group;
   });
-  rules.replaceChildren(...ruleItems);
+  rules.replaceChildren(...groups);
   rules.parentElement.hidden = false;
+
+  // The reader's choices are kept as departures from the defaults of the current settings: rule ID → true (include)
+  // or false (exclude). A box the reader has not touched follows the settings. Which rules are active is asked of
+  // the engine (`activeRules`), once without the choices for the defaults and once with them, so that the policies,
+  // prerequisites, and required rule of data/rules.tsv are interpreted by petals.rs alone: a box shows whether its
+  // rule will run, the required rule cannot be cleared, and a rule whose prerequisite will not run is greyed out.
+  const choices = new Map();
+  const petals = () => ({
+    include: Array.from(choices).filter(([, on]) => on).map(([id]) => id),
+    exclude: Array.from(choices).filter(([, on]) => !on).map(([id]) => id),
+  });
+  let defaults = new Set();
+  const refreshRules = () => {
+    try {
+      defaults = new Set(activeRules([], []));
+      const { include, exclude } = petals();
+      const active = new Set(activeRules(include, exclude));
+      for (const { id, required, requires } of catalogue) {
+        const box = boxes.get(id);
+        box.checked = active.has(id);
+        box.disabled = required || (requires !== '' && !active.has(requires));
+        box.parentElement.classList.toggle('chosen', choices.has(id));
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  };
+  rules.addEventListener('change', event => {
+    const id = event.target.value;
+    if (event.target.checked === defaults.has(id)) choices.delete(id);
+    else choices.set(id, event.target.checked);
+    refreshRules();
+    markStale();
+  });
+  restoreRules.addEventListener('click', () => {
+    if (choices.size === 0) return;
+    choices.clear();
+    refreshRules();
+    markStale();
+  });
+  // Any other control (settings, formats) may change the defaults; app.js's own handlers run first, on the target.
+  document.addEventListener('change', event => {
+    if (!rules.contains(event.target)) refreshRules();
+  });
+  refreshRules();
 
   // Process on request only. A processing error clears the output, so that a stale result cannot be mistaken for
   // the reconstruction of the current input, and leaves the input untouched.
@@ -105,7 +180,7 @@ export function connectEditor(
     const text = input.value;
     try {
       const started = now();
-      const outcome = reflow(text);
+      const outcome = reflow(text, petals());
       // A number, not a string, so that the message writes the decimal separator of the page's locale.
       const milliseconds = Number((now() - started).toFixed(1));
       output.value = outcome.text;
@@ -130,11 +205,11 @@ export function connectEditor(
   });
 
   // Edits and option changes never recompute the output; they dim an existing result and say so once in the journal.
-  const markStale = () => {
+  function markStale() {
     if (output.value === '' || output.classList.contains('stale')) return;
     output.classList.add('stale');
     log(messages.stale);
-  };
+  }
   input.addEventListener('input', markStale);
   settings.addEventListener('change', markStale);
 

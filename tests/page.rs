@@ -134,8 +134,23 @@ fn the_four_catalogues_agree_and_the_template_has_every_generated_slot() {
             assert!(table.contains_key(&format!("msg.warning.{code}")), "{locale} lacks msg.warning.{code}");
         }
     }
-    // The International page (index.html) takes the English catalogue; an int.json may only override its keys.
+    // Every rule of the catalogue has its checkbox label in every locale (msg.rule.<ID>, read by editor.js), and
+    // every stage (pass) its group heading (msg.rule-group.<pass>); the English label is the description of
+    // data/rules.tsv word for word, so that French and International follow its changes.
     let english = catalogue("en");
+    for locale in LOCALES {
+        let table = catalogue(locale);
+        for rule in reflower::all_rules() {
+            assert!(table.contains_key(&format!("msg.rule.{}", rule.id)), "{locale} lacks msg.rule.{}", rule.id);
+            let group = format!("msg.rule-group.{}", rule.pass);
+            assert!(table.contains_key(&group), "{locale} lacks {group}");
+        }
+    }
+    for rule in reflower::all_rules() {
+        let tooltip = english[&format!("msg.rule.{}", rule.id)].trim_start_matches("!TODO: ");
+        assert_eq!(tooltip, rule.description, "en.json msg.rule.{} differs from data/rules.tsv", rule.id);
+    }
+    // The International page (index.html) takes the English catalogue; an int.json may only override its keys.
     for path in ["web/i18n/int.json"] {
         if !Path::new(env!("CARGO_MANIFEST_DIR")).join(path).exists() {
             continue;
@@ -333,21 +348,29 @@ fn page_follows_the_shared_skeleton() {
 
 
 /// The generated pages carry what search engines and AI systems read (UNIFY §5.5, step C4). The test runs the page
-/// generator on the template, as the build hook does, into a temporary folder, and examines the five pages.
+/// generator on the template, as the build hook does, into a temporary folder, and examines the five pages: a debug
+/// build has no analytics, and a release build has Google Analytics on every page (UNIFY §5.6). The generator's
+/// report («localise: wrote …; analytics off») is captured, so that `cargo test` in deploy.sh does not print it as if
+/// it described the release build.
 #[test]
 fn generated_pages_carry_the_indexing_metadata() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let staging = std::env::temp_dir().join(format!("triad-pages-{}-{}", env!("CARGO_PKG_NAME"), std::process::id()));
     fs::create_dir_all(&staging).unwrap();
-    fs::copy(root.join("web/index.html"), staging.join("index.html")).unwrap();
-    let status = std::process::Command::new("python3")
-        .arg("tools/shared/localise.py")
-        .current_dir(root)
-        .env("TRUNK_STAGING_DIR", &staging)
-        .env("TRUNK_PROFILE", "debug")
-        .status()
-        .expect("python3 builds the pages");
-    assert!(status.success(), "the page generator failed");
+    // The generator replaces the staged index.html by the International page, so each run starts from the template.
+    let generate = |profile: &str| {
+        fs::copy(root.join("web/index.html"), staging.join("index.html")).unwrap();
+        let run = std::process::Command::new("python3")
+            .arg("tools/shared/localise.py")
+            .current_dir(root)
+            .env("TRUNK_STAGING_DIR", &staging)
+            .env("TRUNK_PROFILE", profile)
+            .env_remove("TRIAD_ANALYTICS")
+            .output()
+            .expect("python3 builds the pages");
+        assert!(run.status.success(), "the page generator failed: {}", String::from_utf8_lossy(&run.stderr));
+    };
+    generate("debug");
 
     // (locale, file, address); the International page is index.html at the bare address.
     let site = read("web/i18n/site.json");
@@ -389,7 +412,7 @@ fn generated_pages_carry_the_indexing_metadata() {
         }
         assert!(data.starts_with('{') && data.ends_with('}'), "{file}: JSON-LD is no object");
         assert!(html.contains("<section class=\"about\"") && html.contains("rel=\"icon\""), "{file}: about or icon");
-        for forbidden in ["noindex", "nofollow", "http-equiv=\"refresh\"", "{{"] {
+        for forbidden in ["noindex", "nofollow", "http-equiv=\"refresh\"", "{{", "googletagmanager"] {
             assert!(!html.contains(forbidden), "{file}: contains {forbidden}");
         }
         if *locale != "int" {
@@ -402,6 +425,12 @@ fn generated_pages_carry_the_indexing_metadata() {
         list.sort();
         list.dedup();
         assert_eq!(list.len(), LOCALES.len(), "titles or descriptions repeat: {list:?}");
+    }
+    // The release build, which deploy.sh uploads, loads the site's analytics on every page.
+    generate("release");
+    for (_, file, _) in &pages {
+        let html = fs::read_to_string(staging.join(file)).unwrap();
+        assert!(html.contains("googletagmanager.com/gtag/js?id=G-P40MWFRCWN"), "{file}: no analytics in release");
     }
     fs::remove_dir_all(&staging).unwrap();
 }
