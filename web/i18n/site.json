@@ -2,5 +2,6 @@
 "slug": "reflower",
 "base": "https://kostyrka.lu/tools/reflower/",
 "locales": ["ru", "uk", "en", "fr"],
-"default": "en"
+"default": "en",
+"repository": "https://github.com/Fifis/reflower/"
 }

@@ -218,6 +218,14 @@ export function connectEditor(
     try {
       await writeClipboard(output.value);
       log(messages.copied);
+      // For a second the button says «Copied» in the accent colour and takes no click (triad.css, .copied); then it is
+      // enabled again if there is still a result to copy.
+      copyButton.disabled = true;
+      copyButton.classList.add('copied');
+      setTimeout(() => {
+        copyButton.classList.remove('copied');
+        copyButton.disabled = output.value === '';
+      }, 1000);
     } catch {
       log(messages.copyFailed);
     }

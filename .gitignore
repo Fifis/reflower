@@ -20,6 +20,8 @@ debug
 # rustc will dump stack traces when hitting an internal compiler error to PWD
 rustc-ice-*.txt
 
+/.claude/
+
 CLAUDE.md
 JOURNAL.md
 

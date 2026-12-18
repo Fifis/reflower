@@ -311,7 +311,10 @@ fn page_follows_the_shared_skeleton() {
     let output_header = slice(&page, r#"class="pane pane-output""#, "</div>");
     let (output_label, copy) = (russian("pane.output"), russian("copy"));
     assert!(output_header.contains(&format!("<span>{output_label}</span>")), "no «{output_label}» label");
-    let copy_button = format!("</svg> {copy}</button>");
+    // Both labels stand in the button; the stylesheet shows «Скопировано» for a second after a copy.
+    let copied = russian("copied");
+    let copy_button =
+        format!(r#"</svg> <span class="copy-label"><span>{copy}</span><span>{copied}</span></span></button>"#);
     assert!(output_header.contains(r#"<svg class="icon""#) && output_header.contains(&copy_button));
 
     // Under each field four format radios in the order plain, Markdown, HTML, LaTeX, all of them available.
@@ -411,7 +414,18 @@ fn generated_pages_carry_the_indexing_metadata() {
             assert!(data.contains(part), "{file}: JSON-LD lacks {part}");
         }
         assert!(data.starts_with('{') && data.ends_with('}'), "{file}: JSON-LD is no object");
-        assert!(html.contains("<section class=\"about\"") && html.contains("rel=\"icon\""), "{file}: about or icon");
+        // No favicon of its own: browsers take the main site's /favicon.ico. The three logos link to the sibling
+        // applications in the same language (their bare address from the International page).
+        assert!(html.contains("<section class=\"about\"") && !html.contains("rel=\"icon\""), "{file}: about or icon");
+        assert_eq!(between(&html, "<div class=\"triad\">", "</div>").matches("<img ").count(), 3, "{file}: logos");
+        let about = between(&html, "<section class=\"about\"", "</section>");
+        for sibling in ["schik", "yoprst"] {
+            let page = if *locale == "int" { String::new() } else { format!("{sibling}-{locale}.html") };
+            assert!(html.contains(&format!("href=\"../{sibling}/{page}\"")), "{file}: no link to {sibling}");
+            // The sibling's name in the about text links there too, whatever its inflection.
+            let link = format!("<a href=\"../{sibling}/{page}\">");
+            assert!(about.contains(&link), "{file}: the about text does not link {sibling}");
+        }
         for forbidden in ["noindex", "nofollow", "http-equiv=\"refresh\"", "{{", "googletagmanager"] {
             assert!(!html.contains(forbidden), "{file}: contains {forbidden}");
         }
