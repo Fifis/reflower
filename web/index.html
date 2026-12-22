@@ -64,7 +64,8 @@
     <section class="pane pane-input">
       <div class="pane-header"><label for="input">{{pane.input}}</label>
         <button id="load-test-data" type="button" disabled title="{{sample.title}}">{{sample}}</button></div>
-      <textarea id="input" class="pane-text" lang="{{sample.lang}}" spellcheck="false" wrap="soft">{{example.input}}</textarea>
+      <textarea id="input" class="pane-text" lang="{{sample.lang}}" spellcheck="false" wrap="soft"
+                placeholder="{{input.placeholder}}"></textarea>
       <!-- The input is reflowed as written in its format, markup included; the result is then converted to the output
            format (src/formats.rs). Changing either format reprocesses at once (app.js). -->
       <fieldset class="formats">
