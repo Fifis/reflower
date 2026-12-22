@@ -97,5 +97,12 @@ audit decision.
 **Running head.** A short banner repeated at the start of form-feed-separated pages. `O_PAGE_HEAD` omits it from the
 output, ignoring a terminal page number when comparing, and leaves an audit entry.
 
+**Source lines.** `ReflowResult::source_lines`: for each output line, the one-based source line on which it begins
+(a sentence by its first character with a source position, an inserted empty line by the line after the paragraph).
+The browser aligns the panes by it for synchronised scrolling.
+
+**Synchronised scrolling.** Scrolling either pane scrolls the other to the corresponding place, as in Meld; in
+Reflower, line by line through the source lines (see the triad glossary in `reconciler/GLOSSARY.md`).
+
 **Wrap profile.** `WrapProfile`, a description of the original physical lines: counts, widths and their quantiles, modal
 widths, and line-end hyphens. Reported with every result; it does not influence decisions.

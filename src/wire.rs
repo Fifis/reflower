@@ -474,6 +474,7 @@ pub fn detailed_json(result: &ReflowResult) -> String {
     strings(&mut out, &result.paragraphs);
     out.push_str(",\"input\":");
     strings(&mut out, &result.input);
+    write!(out, ",\"source_lines\":{:?}", result.source_lines).unwrap();
     out.push_str(",\"warnings\":");
     strings(&mut out, &result.warnings);
     out.push_str(",\"warning_codes\":");
@@ -609,6 +610,10 @@ mod tests {
         assert!(!compact.contains("\"summary\":"));
         assert!(detailed.contains("\"summary\":"));
         assert!(detailed.contains("\"input\":"));
+        // The detailed form alone maps each output line to the source line on which it begins (here a paragraph
+        // split by indentation: the inserted empty line and the second paragraph both point to line 2).
+        assert!(detailed.contains("\"source_lines\":[1, 2, 2],"));
+        assert!(!compact.contains("\"source_lines\":"));
         let audit = compact.split_once("\"audit\":").unwrap().1.strip_suffix('}').unwrap();
         assert_eq!(audit, detailed.split_once("\"audit\":").unwrap().1.split_once(",\"summary\":").unwrap().0);
     }

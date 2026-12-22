@@ -144,7 +144,11 @@ try {
     const result = JSON.parse(reflow_result(text, configuration, true));
     if (flags.get('extended').checked) renderOcrReview(review, result.audit);
     const converted = convert_format(result.text.join('\n'), inputFormat, chosenFormat('output'));
-    return { text: converted, summary: result.summary, warnings: result.warnings, warningCodes: result.warning_codes };
+    // The engine names the input line on which each output line begins, for synchronised scrolling; a conversion that
+    // changes the line structure (from HTML or LaTeX input) leaves the panes to scroll in proportion.
+    const sourceLines = converted.split('\n').length === result.text.length ? result.source_lines : null;
+    const { summary, warnings, warning_codes: warningCodes } = result;
+    return { text: converted, sourceLines, summary, warnings, warningCodes };
   };
 
   connectEditor({

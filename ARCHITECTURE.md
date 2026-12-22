@@ -90,7 +90,8 @@ whitespace collapsing, as French spacing needs.
 The browser never constructs `Options` directly. `wire::ReflowOptions` holds an `Options` value and the selected
 `Lexicon`, and exposes one typed setter per control (`set_flag`, `set_language`, `set_paragraphs`, `set_fmt_margins`,
 `set_overrides`, `set_hunspell_dictionary`, and so on). `reflow_text` returns the display text; `reflow_result` and
-`reflow_detailed` return JSON with the text, audit, warnings, and optional diagnostics. JSON is written and escaped by
+`reflow_detailed` return JSON with the text, audit, warnings, and optional diagnostics; among the diagnostics,
+`source_lines` gives for each output line the one-based source line on which it begins. JSON is written and escaped by
 hand in `wire.rs`; no serialisation framework is used. The native API (`reflow_with_options`, `reflow_result`) and
 the browser setters must stay consistent.
 
@@ -126,7 +127,9 @@ example come from its catalogue (`example.input`, `example.output`).
   empty). Editing the input, changing an option, or loading the test passage
   (`web/static/test.txt`, or its French, Russian, or Ukrainian translation `test-<locale>.txt` on those pages) marks
   an existing output stale instead. A processing error clears the output and reports the failure. Interface strings
-  live in the exported `messages` object.
+  live in the exported `messages` object. After each run it aligns the two panes for synchronised scrolling
+  (`web/shared/scroll.js`) by the result's `source_lines`, which `app.js` passes on only while the converted output
+  keeps one line per engine line; otherwise the panes scroll in proportion.
 
 From button press to display: `#process` click → `reflow` in `app.js` → `ReflowOptions` setters → `reflow_text` or
 `reflow_result` in `wire.rs` → `reflow_with_options` → `run` → output text (and audit rows for the OCR review).

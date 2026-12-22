@@ -1,4 +1,5 @@
 import { t } from './shared/i18n.js';
+import { linkScrolling } from './shared/scroll.js';
 
 // The OCR notices of the last run, in the summary: one item per glyph confusion, false stop, running head, or column
 // layout, addressed by the source line and column. Evidence is inserted as text, never as markup.
@@ -174,6 +175,9 @@ export function connectEditor(
   });
   refreshRules();
 
+  // The input and output scroll together, line by line, as in Meld; after each run the output is aligned anew.
+  const scrolling = linkScrolling(input, output);
+
   // Process on request only. A processing error clears the output, so that a stale result cannot be mistaken for
   // the reconstruction of the current input, and leaves the input untouched.
   const process = () => {
@@ -184,11 +188,13 @@ export function connectEditor(
       // A number, not a string, so that the message writes the decimal separator of the page's locale.
       const milliseconds = Number((now() - started).toFixed(1));
       output.value = outcome.text;
+      scrolling.align(outcome.sourceLines);
       renderSummary(report, outcome.summary, catalogue, Array.from(text).length, milliseconds);
       outcome.warnings.forEach((warning, index) => log(messages.warning(warning, outcome.warningCodes?.[index])));
       log(messages.processed(outcome.summary.decisions, outcome.summary.ambiguous, milliseconds));
     } catch (error) {
       output.value = '';
+      scrolling.align();
       report.textContent = messages.processingFailed;
       log(messages.processingFailed);
       console.error(error);

@@ -241,3 +241,26 @@ fn ambiguity_warnings_preserve_the_output_and_the_audit() {
     assert!(run("Dr. Smith left.", &options).warnings[0].contains("made 1 ambiguous decision (S_TITLE: 1)"));
     assert!(run("Plain text here.", &options).warnings.is_empty());
 }
+
+// Each output line names the one-based source line on which it begins, so that the browser can scroll the input and
+// the output in step: a sentence by its first character, an inserted empty line by the line after the paragraph, and
+// a literal block line for line.
+#[test]
+fn every_output_line_names_the_source_line_on_which_it_begins() {
+    let cases: [(&str, &[usize]); 3] = [
+        // «Four» begins in the middle of line 2; the empty line between the paragraphs is the source's line 4.
+        ("One two\nthree. Four\nfive.\n\nSix seven.\n", &[1, 2, 4, 5]),
+        // A fenced block keeps its lines and their blank line; the sentence «End.» begins on line 11.
+        (
+            "Intro text\nhere.\n\n```\ncode a\n\ncode b\n```\n\nMore text\nfollows. End.\n",
+            &[1, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        ),
+        // A word divided across lines 1 and 2 begins on line 1; a paragraph after two empty lines points to line 6.
+        ("A pro-\nblem was\nfound. It was\n\n\nsolved.\n", &[1, 3, 4, 6]),
+    ];
+    for (input, expected) in cases {
+        let result = run(input, &Options::default());
+        assert_eq!(result.source_lines.len(), result.text.len(), "{input:?}: one source line per output line");
+        assert_eq!(result.source_lines, expected, "{input:?} → {:?}", result.text);
+    }
+}

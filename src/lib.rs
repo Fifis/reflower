@@ -295,6 +295,11 @@ pub struct Summary {
 #[derive(Debug)]
 pub struct ReflowResult {
     pub text: Vec<String>,
+    /// The one-based source line on which each line of `text` begins, in the same order, so that an interface can
+    /// align the two texts (as the browser's synchronised scrolling does): for a sentence, the line of its first
+    /// character that has a source position; for a literal or source gap line, that line itself; for an inserted
+    /// empty line between paragraphs, the line after the previous paragraph.
+    pub source_lines: Vec<usize>,
     pub audit: Vec<AuditRow>,
     pub summary: Summary,
     pub paragraphs: Vec<String>,
@@ -415,6 +420,7 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
     let joins = joins::JoinEvidence::new(&lines, &grouping.groups, options, &petals, &wraps);
     let review_lines: HashSet<_> = grouping.review_lines.into_iter().collect();
     let mut output = Vec::new();
+    let mut source_lines = Vec::new();
     let mut reconstructed = Vec::new();
     let mut sentence_count = 0;
 
@@ -426,21 +432,25 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         if index > 0 {
             let previous = *grouping.groups[index - 1].last().expect("nonempty previous paragraph");
             if literal || lines[previous].literal.is_some() {
-                output.extend(
-                    (previous + 1..group[0]).filter(|&line| !lines[line].removed).map(|line| original[line].clone()),
-                );
+                for line in (previous + 1..group[0]).filter(|&line| !lines[line].removed) {
+                    output.push(original[line].clone());
+                    source_lines.push(line + 1);
+                }
             } else if options.markdown {
                 // Markdown: a blank line only where the source has one, so that a list stays tight, written as the
                 // source's gap line without trailing spaces, so that a bare «>» keeps a quotation open.
                 if let Some(gap) = (previous + 1..group[0]).find(|&line| !lines[line].removed) {
                     output.push(original[gap].trim_end().to_owned());
+                    source_lines.push(gap + 1);
                 }
             } else {
                 output.push(String::new());
+                source_lines.push(previous + 2);
             }
         }
         if literal {
             output.extend(group.iter().map(|&line| original[line].clone()));
+            source_lines.extend(group.iter().map(|&line| line + 1));
             reconstructed.push(group.iter().map(|&line| original[line].as_str()).collect::<Vec<_>>().join("\n"));
             continue;
         }
@@ -460,6 +470,15 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
                     positions.push(at + 1);
                 }
             }
+        }
+        // The source line on which each sentence begins: that of its first character with a source position (an
+        // inserted separator has none), or else the paragraph's first line.
+        let mut sentence_lines = Vec::with_capacity(boundaries.ends.len());
+        let mut start = 0;
+        for &end in &boundaries.ends {
+            let first = joined.map.get(start..end).and_then(|map| map.iter().find_map(|source| *source));
+            sentence_lines.push(first.map_or(group[0] + 1, |source| source.line));
+            start = end;
         }
         let mut rendered = render(&joined.text, &boundaries.ends, &mut positions, &options.marker);
         sentence_count += rendered.len();
@@ -495,6 +514,11 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
                 }
             }
         }
+        // A format=flowed signature replaces the paragraph by one line, which begins on its first line.
+        if sentence_lines.len() != rendered.len() {
+            sentence_lines = vec![group[0] + 1; rendered.len()];
+        }
+        source_lines.extend(sentence_lines);
         output.extend(rendered);
         reconstructed.push(joined.text);
     }
@@ -550,6 +574,7 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
     let wrap_profile = wrap_profile(&original);
     Ok(ReflowResult {
         text: output,
+        source_lines,
         audit,
         summary,
         paragraphs: reconstructed,

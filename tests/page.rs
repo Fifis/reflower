@@ -25,8 +25,8 @@ const EUPL_LINK: &str =
 
 /// Files that the page fetches or imports at run time and that Trunk must therefore copy into dist/.
 const COPIED: &[&str] =
-    &["app.js", "editor.js", "shared/wasm-ready.js", "shared/journal.js", "shared/i18n.js", "static/test.txt",
-      "static/test-paragon.txt", "static/test-fr.txt", "static/test-ru.txt", "static/test-uk.txt"];
+    &["app.js", "editor.js", "shared/wasm-ready.js", "shared/journal.js", "shared/i18n.js", "shared/scroll.js",
+      "static/test.txt", "static/test-paragon.txt", "static/test-fr.txt", "static/test-ru.txt", "static/test-uk.txt"];
 
 
 fn read(relative: &str) -> String {
