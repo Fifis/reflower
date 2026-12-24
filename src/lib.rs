@@ -151,6 +151,10 @@ pub struct Options {
     pub prefix: Option<String>,
     pub flowed: bool,
     pub delsp: bool,
+    /// Book flow: write each paragraph's sentences on one line, separated by a space (two with `double_space`), and
+    /// separate paragraphs by a line break instead of an empty line. Literal blocks and Markdown keep their layout.
+    pub book: bool,
+    pub double_space: bool,
     /// Read the input as Markdown: its blocks (list items, quotations, headings, code, tables) keep their structure
     /// and only paragraphs and list items are rejoined (`P_MARKDOWN_BLOCK`, `F_MARKDOWN_LITERAL`).
     pub markdown: bool,
@@ -194,6 +198,8 @@ impl Default for Options {
             prefix: None,
             flowed: false,
             delsp: false,
+            book: false,
+            double_space: false,
             markdown: false,
             html: false,
             latex: false,
@@ -443,7 +449,7 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
                     output.push(original[gap].trim_end().to_owned());
                     source_lines.push(gap + 1);
                 }
-            } else {
+            } else if !options.book {
                 output.push(String::new());
                 source_lines.push(previous + 2);
             }
@@ -482,6 +488,9 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
         }
         let mut rendered = render(&joined.text, &boundaries.ends, &mut positions, &options.marker);
         sentence_count += rendered.len();
+        if options.book && rendered.len() > 1 {
+            rendered = vec![rendered.join(if options.double_space { "  " } else { " " })];
+        }
         let first = &lines[group[0]];
         if first.prefixed
             && let Some(prefix) = &options.prefix
@@ -514,7 +523,8 @@ fn run(input: &str, options: &Options, lexicon: &dyn Lexicon, language: &'static
                 }
             }
         }
-        // A format=flowed signature replaces the paragraph by one line, which begins on its first line.
+        // A format=flowed signature, or book flow, replaces the paragraph by one line, which begins on its first
+        // line.
         if sentence_lines.len() != rendered.len() {
             sentence_lines = vec![group[0] + 1; rendered.len()];
         }

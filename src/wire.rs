@@ -42,6 +42,8 @@ impl ReflowOptions {
             "warn" => &mut self.options.warn,
             "flowed" => &mut self.options.flowed,
             "delsp" => &mut self.options.delsp,
+            "book" => &mut self.options.book,
+            "double_space" => &mut self.options.double_space,
             "markdown" => &mut self.options.markdown,
             "html" => &mut self.options.html,
             "latex" => &mut self.options.latex,

@@ -61,6 +61,10 @@ try {
   synchroniseDelSp();
   flags.get('flowed').addEventListener('change', synchroniseDelSp);
 
+  // Book flow joins each paragraph's sentences on one line; only then may they be separated by double spaces.
+  const book = settings.querySelector('input[name="flow"][value="book"]');
+  settings.addEventListener('change', () => { flags.get('double_space').disabled = !book.checked; });
+
   // The input format chooses the rules that keep its structure: Markdown's blocks (P_MARKDOWN_BLOCK,
   // F_MARKDOWN_LITERAL), HTML's preformatted elements and comments (F_HTML_LITERAL), LaTeX's preamble, environments,
   // and comment lines (F_LATEX_LITERAL). Markup carries its own structure, so flowed text (and with it DelSp) is
@@ -83,6 +87,7 @@ try {
     }
     const inputFormat = chosenFormat('input');
     for (const format of ['markdown', 'html', 'latex']) configuration.set_flag(format, inputFormat === format);
+    configuration.set_flag('book', book.checked);
   };
   const activeRules = (include, exclude) => {
     applyFlags();

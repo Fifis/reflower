@@ -17,6 +17,10 @@ paragraph, `kind` (`paragraph`, `layout`, `sentence`, `hyphen`, `join`, `structu
 responsible rule ID, `choice`, rejected `alternative`, `ambiguous` flag, `evidence`, and source `context`. Its `id` is
 `line:column:kind`.
 
+**Book flow.** `Options::book`: each paragraph's sentences on one line, separated by a space (two with
+`double_space`), and paragraphs on consecutive lines, instead of one sentence per line with an empty line between
+paragraphs. Only the rendering changes; literal blocks and Markdown keep their layout.
+
 **Dictionary pack.** A Hunspell pair served as static files from the application's own `packs/` folder and fetched
 by `web/packs.js` only when the reader chooses it, so that it is not compiled into the WebAssembly module. Listed,
 with its licence, in `web/packs/packs.json`; the French, Russian, and Ukrainian pairs are kept in `data/` and copied

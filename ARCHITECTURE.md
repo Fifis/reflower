@@ -116,7 +116,8 @@ example come from its catalogue (`example.input`, `example.output`).
 - `web/app.js` loads `pkg/reflower.js`, creates one `ReflowOptions`, and defines `reflow(text)`: it reads every
   checkbox, the language, and the empty-line limit at that moment, then calls `reflow_text`, or, when extended rules
   are on, `reflow_result` with `ambiguous_only` so that it can fill the OCR review panel. It keeps the DelSp checkbox
-  enabled only while flowed is selected, and flowed only while the input format is plain text. The input format radio
+  enabled only while flowed is selected, double spacing only while book flow (`book`) is chosen, and flowed only
+  while the input format is plain text. The input format radio
   sets the `markdown`, `html`, or `latex` flag; the result is then converted to the output format by
   `convert_format`.
 - `web/editor.js` (`connectEditor`) renders the rule catalogue from `rule_metadata` as checkboxes grouped by stage,

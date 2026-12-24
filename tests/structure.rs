@@ -264,3 +264,26 @@ fn every_output_line_names_the_source_line_on_which_it_begins() {
         assert_eq!(result.source_lines, expected, "{input:?} → {:?}", result.text);
     }
 }
+
+/// Book flow writes each paragraph's sentences on one line, separated by one space or, with `double_space`, two, and
+/// paragraphs on consecutive lines; the decisions, the sentence count, and protected literal blocks are unchanged.
+#[test]
+fn book_flow_joins_sentences_and_keeps_paragraph_lines() {
+    let source = "The iris bloomed. The rose wilted.\nIt rained.\n\nA new bed. It grew.";
+    let lines = run(source, &Options::default());
+    assert_eq!(lines.text, ["The iris bloomed.", "The rose wilted.", "It rained.", "", "A new bed.", "It grew."]);
+    let book = run(source, &Options { book: true, ..Options::default() });
+    assert_eq!(book.text, ["The iris bloomed. The rose wilted. It rained.", "A new bed. It grew."]);
+    assert_eq!(book.source_lines, [1, 4]);
+    assert_eq!(book.summary.sentences, lines.summary.sentences);
+    let ids = |result: &ReflowResult| result.audit.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&book), ids(&lines));
+    let double = run(source, &Options { book: true, double_space: true, ..Options::default() });
+    assert_eq!(double.text, ["The iris bloomed.  The rose wilted.  It rained.", "A new bed.  It grew."]);
+    // Double spacing alone changes nothing: it applies only to book flow.
+    assert_eq!(run(source, &Options { double_space: true, ..Options::default() }).text, lines.text);
+    // A fenced block keeps its lines and the source's blank lines around it.
+    let fenced = "One. Two.\n\n```\na\nb\n```\n\nThree. Four.";
+    let result = run(fenced, &Options { book: true, extended: true, ..Options::default() });
+    assert_eq!(result.text, ["One. Two.", "", "```", "a", "b", "```", "", "Three. Four."]);
+}
